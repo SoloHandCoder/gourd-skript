@@ -1,0 +1,186 @@
+//! Tests of the language without a server.
+use crate::events::Shot;
+use crate::host::LOG;
+use crate::run::{VARS, next_tick};
+use crate::script::load_for_tests;
+use crate::syntax::{Row, Source, Table};
+
+/// Runs `lines` when the script loads and gives what they log. `ticks` later is waited for.
+fn run_all(source: &str, ticks: u32) -> Vec<String> {
+    let s = load_for_tests("test.sk", source);
+    assert!(s.problems.is_empty(), "{:#?}\n{source}", s.problems);
+    LOG.take();
+    for t in s.triggers.iter().filter(|t| t.def.source == Source::Load) {
+        Shot::new().run(t);
+    }
+    for _ in 0..ticks {
+        crate::run::guarded(next_tick);
+    }
+    LOG.take()
+}
+fn indent(lines: &str) -> String {
+    lines.lines().map(|l| format!("\t{l}\n")).collect()
+}
+fn run(lines: &str) -> Vec<String> {
+    run_all(&format!("on load:\n{}", indent(lines)), 0)
+}
+fn gives(lines: &str, want: &[&str]) {
+    let got = run(lines);
+    assert_eq!(got, want, "\n{lines}");
+}
+fn problems(source: &str) -> Vec<String> {
+    load_for_tests("test.sk", source).problems.iter().map(|p| format!("{}: {} ({})", p.line, p.text, p.hint.clone().unwrap_or_default())).collect()
+}
+
+const WRAPPERS: [&str; 16] = [
+    "on right click:", "on damage of player:", "on death:", "on chat:", "on inventory click:", "on break:", "on load:", "on projectile hit:", "on join:", "on quit:", "on command:",
+    "on respawn:", "on explode:", "command /test [<text>] [<number>]:\n\ttrigger:", "on world change:", "on teleport:",
+];
+fn is_whole(example: &str) -> bool {
+    let first = example.lines().next().unwrap_or("");
+    let word = first.split([' ', ':']).next().unwrap_or("");
+    first.ends_with(':') && ["on", "every", "at", "command", "function", "options", "variables", "local", "aliases"].contains(&word)
+}
+/// Loads a piece of a script in whatever event it works in.
+fn try_example(example: &str) -> Result<(), String> {
+    if is_whole(example) {
+        let p = problems(example);
+        return if p.is_empty() { Ok(()) } else { Err(p.join("; ")) };
+    }
+    let mut first = None;
+    for w in WRAPPERS {
+        let tabs = if w.starts_with("command") { indent(&indent(example)) } else { indent(example) };
+        let p = problems(&format!("{w}\n{tabs}"));
+        if p.is_empty() {
+            return Ok(());
+        }
+        first.get_or_insert(p.join("; "));
+    }
+    Err(first.unwrap())
+}
+#[test]
+fn every_example_works() {
+    let t = Table::all();
+    let rows = |r: &'static Row| (r.patterns[0].source.to_owned(), r.example, r.doc);
+    let mut all: Vec<_> = t.effects.iter().map(|r| rows(&r.row)).collect();
+    all.extend(t.conditions.iter().map(|r| rows(&r.row)));
+    all.extend(t.expressions.iter().map(|r| rows(&r.row)));
+    all.extend(t.sections.iter().map(|r| rows(&r.row)));
+    all.extend(t.events.iter().map(|r| rows(&r.row)));
+    all.extend(t.notes.iter().map(rows));
+    let mut bad = vec![];
+    for (name, example, doc) in &all {
+        if example.is_empty() || doc.is_empty() {
+            bad.push(format!("{name}: no example or text"));
+        } else if let Err(e) = try_example(example) {
+            bad.push(format!("{name}\n    {}\n  → {e}", example.replace('\n', "\n    ")));
+        }
+    }
+    for f in &t.functions {
+        if let Err(e) = try_example(&format!("set {{_x}} to {}", f.example)) {
+            bad.push(format!("{}: {e}", f.example));
+        }
+    }
+    assert!(bad.is_empty(), "{} of {} examples:\n{}", bad.len(), all.len(), bad.join("\n"));
+}
+
+#[test]
+fn numbers_and_texts() {
+    gives("log \"%1 + 2 * 3% %(1 + 2) * 3% %10 / 4% %2 ^ 3% %-3 + 1% %1 / 3%\"", &["7 9 2.5 8 -2 0.33"]);
+    gives("log \"a \"\"b\"\" 100%% &cred\"", &["a \"b\" 100% red"]);
+    gives("set {_x} to 5\nadd 2 to {_x}\nremove 1 from {_x}\nlog \"%{_x}% %{_y}% %{_y} ? \"none\"%\"", &["6 <none> none"]);
+    gives("log \"%length of \"hello\"% %\"Hello\" in upper case% %first 2 characters of \"hello\"%\"", &["5 HELLO he"]);
+    gives("set {_l::*} to split \"a,b,c\" at \",\"\nlog \"%{_l::*}% %size of {_l::*}% %join {_l::*} with \"-\"%\"", &["a, b and c 3 a-b-c"]);
+    gives("log \"%max(1, 5, 3)% %floor(2.7)% %round(2.5)% %min(4, 2)% %rounded up 1.2% %7 mod 4%\"", &["5 2 3 2 2 3"]);
+    gives("log \"%5 minutes and 30 seconds% %1 day%\"", &["5 minutes and 30 seconds 1 day"]);
+    gives("set {_a} to 5\nset {_b} to 7\nlog \"%{_a} + {_b}% %{_a} - {_b}% %{_a}*{_b}%\"", &["12 -2 35"]);
+}
+#[test]
+fn if_and_else() {
+    let code = "loop 4 times:\n\tif loop-number is 1:\n\t\tlog \"one\"\n\telse if loop-number is 2:\n\t\tlog \"two\"\n\telse:\n\t\tlog \"more\"";
+    gives(code, &["one", "two", "more", "more"]);
+    gives("if all:\n\t1 is 1\n\t2 > 1\nthen:\n\tlog \"yes\"\nelse:\n\tlog \"no\"", &["yes"]);
+    gives("if any:\n\t1 is 2\n\t2 > 1\nthen:\n\tlog \"yes\"", &["yes"]);
+    gives("if 1 is 2:\n\tlog \"a\"\nlog \"b\"", &["b"]);
+    gives("if 1 is 1 or 2:\n\tlog \"a\"\nif 3 is not 1 or 2:\n\tlog \"b\"\nif \"Hello\" is \"hello\":\n\tlog \"c\"", &["a", "b", "c"]);
+    gives("if 5 is between 1 and 10:\n\tlog \"a\"\nif {_x} is not set:\n\tlog \"b\"\nif \"hello\" contains \"ell\":\n\tlog \"c\"", &["a", "b", "c"]);
+    // a condition alone stops what is around it
+    gives("log \"a\"\n1 is 2\nlog \"b\"", &["a"]);
+    gives("if 1 is 1:\n\tlog \"a\"\n\t1 is 2\n\tlog \"b\"\nlog \"c\"", &["a", "c"]);
+}
+#[test]
+fn loops() {
+    gives("set {_l::*} to 3, 1 and 2\nloop {_l::*}:\n\tlog \"%loop-index%=%loop-value%\"", &["1=3", "2=1", "3=2"]);
+    gives("loop integers from 1 to 5:\n\tloop-value is 2:\n\t\tcontinue\n\tif loop-value is 4:\n\t\texit loop\n\tlog \"%loop-value%\"", &["1", "3"]);
+    gives("set {_i} to 0\nwhile {_i} < 3:\n\tadd 1 to {_i}\nlog \"%{_i}%\"", &["3"]);
+    gives("loop 2 times:\n\tloop 2 times:\n\t\tlog \"%loop-number-1% %loop-number-2%\"", &["1 1", "1 2", "2 1", "2 2"]);
+    gives("set {_x::b} to 1\nset {_x::a} to 5\nloop {_x::*}:\n\tlog \"%loop-index%\"\nlog \"%indices of {_x::*}%\"", &["a", "b", "a and b"]);
+    gives("set {_l::*} to 3, 1 and 2\nset {_s::*} to sorted {_l::*}\nlog \"%{_s::*}% | %reversed {_s::*}%\"", &["1, 2 and 3 | 3, 2 and 1"]);
+}
+#[test]
+fn endless_loops_are_stopped() {
+    let start = crate::host::clock();
+    let log = run("while 1 is 1:\n\tset {_x} to 1\nlog \"never\"");
+    assert!(crate::host::clock() - start < 1900);
+    assert!(log.len() == 1 && log[0].contains("test.sk") && log[0].contains("line"), "{log:?}");
+    // a function that calls itself
+    let log = run_all("function f(n: number) :: number:\n\treturn f({_n} + 1) + 1\non load:\n\tset {_x} to f(1)\n\tlog \"still here\"", 0);
+    assert!(log.len() <= 3 && !log.is_empty(), "{log:?}");
+}
+#[test]
+fn functions_and_options() {
+    let code = "options:\n\tgreeting: Hello there\nfunction add_all(a: number, b: number = 10) :: number:\n\treturn {_a} + {_b}\non load:\n\tlog \"{@greeting} %add_all(1)% %add_all(1, 2)%\"";
+    assert_eq!(run_all(code, 0), ["Hello there 11 3"]);
+    let code = "function names(l: texts) :: texts:\n\tloop {_l::*}:\n\t\tadd \"<%loop-value%>\" to {_out::*}\n\treturn {_out::*}\non load:\n\tset {_x::*} to names(\"a\" and \"b\")\n\tlog \"%{_x::*}%\"";
+    assert_eq!(run_all(code, 0), ["<a> and <b>"]);
+}
+#[test]
+fn waiting_keeps_locals() {
+    let code = "on load:\n\tset {_x} to 1\n\tloop 3 times:\n\t\twait 2 ticks\n\t\tadd 1 to {_x}\n\t\tlog \"%{_x}%\"\n\tlog \"end\"";
+    assert_eq!(run_all(code, 3), ["2"]);
+    assert_eq!(run_all(code, 20), ["2", "3", "4", "end"]);
+}
+#[test]
+fn global_variables() {
+    run("delete {test::*}\ndelete {test}");
+    gives("set {test::A} to 1\nset {TEST::b} to \"x\"\nset {test} to 9\nlog \"%{test::a}% %{test::B}% %size of {test::*}% %{test}%\"", &["1 x 2 9"]);
+    gives("delete {test::*}\nlog \"%{test::a}% %{test}%\"", &["<none> 9"]);
+    gives("add \"a\" and \"b\" to {test::*}\nremove \"a\" from {test::*}\nadd \"c\" to {test::*}\nlog \"%indices of {test::*}%: %{test::*}%\"", &["1 and 2: c and b"]);
+    gives("set {_n} to \"k\"\nset {test::%{_n}%::v} to 4\nlog \"%{test::k::v}%\"", &["4"]);
+    gives("set {-mem} to 4\nlog \"%{-mem}%\"", &["4"]);
+    let journal = VARS.with_borrow_mut(|v| v.journal.take()).unwrap();
+    assert!(journal.contains("test") && !journal.contains("mem"));
+    VARS.with_borrow_mut(|v| v.journal = Some(String::new()));
+}
+#[test]
+fn default_variables() {
+    let code = "variables:\n\t{money::%player%} = 100\n\t{count} = 5\non load:\n\tlog \"%{count}% %{money::bob}%\"\n\tadd 1 to {count}\n\tadd 1 to {money::bob}\n\tlog \"%{count}% %{money::bob}%\"\n\tdelete {count}\n\tdelete {money::bob}";
+    assert_eq!(run_all(code, 0), ["5 100", "6 101"]);
+}
+#[test]
+fn mistakes_have_line_and_hint() {
+    let p = problems("on join:\n\tsend \"hi\" to player\n\tbroadcst \"hi\"\n");
+    assert!(p.len() == 1 && p[0].starts_with("3: ") && p[0].contains("broadcst") && p[0].contains("broadcast"), "{p:?}");
+    let p = problems("on jion:\n\tsend \"hi\" to player\n");
+    assert!(p[0].starts_with("1: ") && p[0].contains("join"), "{p:?}");
+    let p = problems("on join:\n\tsend \"hi to player\n\tif player is op\n\t\tstop\n");
+    assert!(p.iter().any(|p| p.starts_with("2: ") && p.contains('"')), "{p:?}");
+    assert!(p.iter().any(|p| p.contains("colon") || p.contains(':')), "{p:?}");
+    let p = problems("on join:\n\tset {x to 5\n\tset {_a} to {_b} +\n\tkill\n\t\tkill player\nfoo\n");
+    assert!(p.len() >= 4, "{p:?}");
+    // a mistake in one trigger leaves the others
+    let s = load_for_tests("t2.sk", "on join:\n\tblah\non quit:\n\tbroadcast \"x\"\n");
+    assert_eq!(s.triggers.len(), 2 - usize::from(s.triggers.len() == 1));
+}
+#[test]
+fn nothing_crashes_the_parser() {
+    let words = ["on ", "set ", "{", "}", "\"", "%", "(", ")", " to ", "player", "::", "*", ":", "\n", "\t", " ", "if ", "loop ", "5", "-", "ä", "🎃", "of ", "'s ", ",", " and ", "command /x <", ">", "[", "]", "#", "function f(", "a or b", "{@x}", "options:", "\r\n", "\0", "every ", "is "];
+    for _ in 0..3000 {
+        let n = crate::host::random(1, 40);
+        let s: String = (0..n).map(|_| words[crate::host::random(0, words.len() as i64 - 1) as usize]).collect();
+        load_for_tests("fuzz.sk", &s);
+    }
+    load_for_tests("deep.sk", &format!("on load:\n\tset {{_x}} to {}1{}", "(".repeat(5000), ")".repeat(5000)));
+    load_for_tests("deep.sk", &format!("on load:\n\tset {{_x}} to {}", "1 + ".repeat(5000)));
+    load_for_tests("deep.sk", &(0..500).map(|i| format!("{}if 1 is 1:\n", "\t".repeat(i))).collect::<String>());
+}

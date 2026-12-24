@@ -1,0 +1,34 @@
+[package]
+name = "gourd-skript"
+version = "0.1.0"
+edition = "2024"
+description = "Scripts in plain English for the Gourd Minecraft server"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+gourd-plugin = { git = "https://github.com/SoloHandCoder/gourd" }
+regex-lite = "0.1"
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+smallvec = "1"
+
+[dev-dependencies]
+# only for the names of blocks, items and so on
+gourd-data = { git = "https://github.com/SoloHandCoder/gourd" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = 1
+
+# the tests with a real server are a package of their own, because they build the whole server
+[workspace]
+exclude = ["server-tests"]
