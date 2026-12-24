@@ -50,6 +50,9 @@ Everything else in the file still works.
 **[Everything you can write](docs/SYNTAX.md)**: a short course, and the list of all events, effects, conditions and values, each
 with an example.
 
+**The website** has the same list with a search, filters and several examples for everything. Download this repository and open
+[`website/index.html`](website) in a browser; it needs no internet and no server.
+
 ## Examples
 
 Copy any of these from [`examples`](examples) into `plugins/skript`:
@@ -120,7 +123,18 @@ t.effect(&["kill %entities%"], "Kills mobs or players.", "kill the target", |c| 
 ```
 
 - `cargo test` checks the language, every example in the table and in these texts, and that `docs/SYNTAX.md` fits the table.
-- `UPDATE_GUIDE=1 cargo test guide` writes `docs/SYNTAX.md` anew.
+- `UPDATE_GUIDE=1 cargo test guide` writes `docs/SYNTAX.md` and `website/syntax.js` anew.
+- New rows need at least two examples in [`src/site/examples`](src/site/examples), better three. `cargo test` names the rows
+  without them, and loads every example. How the files look stands at the top of [`src/site/mod.rs`](src/site/mod.rs).
 - `cargo test --manifest-path server-tests/Cargo.toml` plays with the plugin on a real server. It builds all of Gourd.
 
-MIT license. Not made or approved by Mojang or SkriptLang.
+### The website on GitHub Pages
+
+Pages is free for public repositories only. Once this one is public:
+
+1. On GitHub, open Settings, then Pages, and choose "GitHub Actions" as the source.
+2. Open Actions, then Website, and press "Run workflow". After a minute the address stands there.
+
+Do step 2 again after changes, or let it run after each push; see [`pages.yml`](.github/workflows/pages.yml).
+
+MIT license; the fonts of the website are under the [SIL Open Font License](website/fonts). Not made or approved by Mojang or SkriptLang.
