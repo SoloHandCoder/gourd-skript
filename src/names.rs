@@ -254,6 +254,8 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("animal", &["*animal"]),
     ("projectile", &["arrow", "spectral_arrow", "snowball", "egg", "ender_pearl", "trident", "fireball", "small_fireball", "wither_skull", "dragon_fireball"]),
     ("human", &["player"]),
+    ("boat", &["*boat"]),
+    ("chest_boat", &["*chest boat"]),
     ("minecart", &["minecart", "chest_minecart", "furnace_minecart", "hopper_minecart", "tnt_minecart"]),
 ];
 const MONSTERS: &[&str] = &[
@@ -312,11 +314,13 @@ pub fn entity_is(id: &str, kind: &str) -> bool {
         "*mob" => mob,
         "*monster" => monster,
         "*animal" => animal,
+        "*boat" => id.ends_with("_boat") || id.ends_with("_raft"),
+        "*chest boat" => id.ends_with("_chest_boat") || id.ends_with("_chest_raft"),
         m => m == id,
     })
 }
 pub fn is_group(kind: &str) -> bool {
-    GROUPS.iter().any(|g| g.0 == kind) && kind != "minecart"
+    GROUPS.iter().any(|g| g.0 == kind) && !["minecart", "boat", "chest_boat"].contains(&kind)
 }
 
 /// The known name closest to a mistyped one.
@@ -347,7 +351,6 @@ pub fn distance(a: &str, b: &str) -> usize {
     last[b.len()]
 }
 
-#[cfg(test)]
 pub fn registry_of(k: NameKind) -> &'static str {
     match k {
             NameKind::Item => "item",

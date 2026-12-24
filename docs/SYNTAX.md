@@ -21,10 +21,10 @@ always complete.
 - [If, loops and waiting](#if-loops-and-waiting)
 - [Events](#events)
 - [Queues and functions by name](#queues-and-functions-by-name)
-- [Hidden players](#hidden-players)
 - [Chat, titles and sounds](#chat-titles-and-sounds)
 - [Side board and tab list](#side-board-and-tab-list)
 - [Boss bars](#boss-bars)
+- [Hidden players](#hidden-players)
 - [Players](#players)
 - [Permissions, kick and ban](#permissions-kick-and-ban)
 - [Mobs and health](#mobs-and-health)
@@ -306,6 +306,21 @@ Example:
 ```skript
 on respawn:
 	set respawn location to {spawn}
+```
+
+**Someone or a mob steps on a pressure plate or tripwire**  
+Knows `event-entity`, `player`, `event-block`. Can be cancelled.
+
+```
+(step[ping] on|tripping) [a] (pressure plate|button|trip[wire])
+[a] (pressure plate|trip[wire]) (step|press|trip)[ping|ing]
+```
+
+Example:
+
+```skript
+on stepping on a pressure plate:
+	send "Click" to player
 ```
 
 **Someone comes onto a block of a kind**  
@@ -852,21 +867,6 @@ on fishing:
 	send "A %event-item%!" to player
 ```
 
-**Someone or a mob steps on a pressure plate or tripwire**  
-Knows `event-entity`, `player`, `event-block`. Can be cancelled.
-
-```
-(step[ping] on|tripping) [a] (pressure plate|button|trip[wire])
-[a] (pressure plate|trip[wire]) (step|press|trip)[ping|ing]
-```
-
-Example:
-
-```skript
-on stepping on a pressure plate:
-	send "Click" to player
-```
-
 **Fire destroys a block**  
 Knows `event-block`. Can be cancelled.
 
@@ -1206,7 +1206,7 @@ at 18:00:
 ```
 
 **The weather changes**  
-Knows `weather`, `event-world`. Can be cancelled.
+Knows `new weather`, `event-world`. Can be cancelled.
 
 ```
 weather change [to %weathertypes%]
@@ -1282,18 +1282,6 @@ add player to {members::*}
 ```
 
 ### Variables: things to do
-
-**Changes a variable or something else that can be changed**
-
-```
-set %objects% to %objects%
-```
-
-Example:
-
-```skript
-set {money::%player%} to 100
-```
 
 **Adds to a number, puts something at the end of a list, or gives items**
 
@@ -1379,6 +1367,18 @@ Example:
 reset player's walk speed
 ```
 
+**Changes a variable or something else that can be changed**
+
+```
+set %objects% to %objects%
+```
+
+Example:
+
+```skript
+set {money::%player%} to 100
+```
+
 **Deletes a variable, a list, a mob or a block, or empties an inventory**
 
 ```
@@ -1444,7 +1444,7 @@ transform {prices::*} using input * 1.1
 **Keeps only the values in a list variable that fit the conditions below**
 
 ```
-filter %objects% to match [(any|all)]:
+filter %objects% to match [(any|all)]
 ```
 
 Example:
@@ -1623,16 +1623,16 @@ Example:
 give player random element of diamond, emerald and gold ingot
 ```
 
-**One of the values by chance**
+**One of the values of this type by chance**
 
 ```
-[a] random %object% [out] of %objects%
+[a] random ((number|integer)|(text|string)|colo[u]r|(location|place)|(item|item type)|block|player|(entity|mob)|world|time span) [out] of %objects%
 ```
 
 Example:
 
 ```skript
-teleport player to random player of all players
+set {_color} to random color of red, green and blue
 ```
 
 **Some different values by chance**
@@ -2592,7 +2592,7 @@ send "hello world" in title case
 
 ```
 %texts% in [(lenient|strict)] (camel|pascal) case
-%texts% in [(lower|upper|capital|screaming screaming)] (snake|kebab) case
+%texts% in [(lower|upper|capital|screaming)] (snake|kebab) case
 ```
 
 Example:
@@ -2801,7 +2801,7 @@ set {_id} to random uuid
 **Understands a text as something else. Not set if that is not possible**
 
 ```
-%texts% parsed as [a[n]] ((number|integer|int|num)|player|(item|itemtype|item type|block)|(timespan|time span)|location|boolean|colo[u]r|entity entity type|game mode|world)
+%texts% parsed as [a[n]] ((number|integer|int|num)|player|(item|itemtype|item type|block)|(timespan|time span)|location|boolean|colo[u]r|entity type|game mode|world)
 ```
 
 Example:
@@ -3365,67 +3365,6 @@ Example:
 send "%result of function named "min" with arguments 3 and 2%"
 ```
 
-## Hidden players
-
-### Hidden players: things to do
-
-**Others don't see a player any more, also not in the tab list. It ends when one of them leaves. Without `from` it is for everyone, also for those who join later**
-
-```
-hide %players% (from|for) %players%
-hide %players%
-```
-
-Example:
-
-```skript
-hide player from all players
-```
-
-**Shows hidden players again**
-
-```
-(reveal|unhide|show) %players% (to|for|from) %players%
-(reveal|unhide) %players%
-```
-
-Example:
-
-```skript
-reveal player to all players
-```
-
-### Hidden players: conditions
-
-**Is a player shown to another, or hidden by a script? What stands between them doesn't matter, see `line of sight` for that**
-
-```
-%players% can see %players%
-%players% is (visible|invisible) (to|for) %players%
-```
-
-Example:
-
-```skript
-if player can see {boss}:
-	send "There"
-```
-
-### Hidden players: values
-
-**The players that someone can't see because of a script**
-
-```
-[(all [[of] the]|the)] hidden players (of|for) %players%
-[(all [[of] the]|the)] players hidden (from|for|by) %players%
-```
-
-Example:
-
-```skript
-reveal hidden players of player to player
-```
-
 ## Chat, titles and sounds
 
 ### Chat, titles and sounds: things to do
@@ -3836,6 +3775,67 @@ Example:
 
 ```skript
 set progress of {-bar} to 50
+```
+
+## Hidden players
+
+### Hidden players: things to do
+
+**Others don't see a player any more, also not in the tab list. It ends when one of them leaves. Without `from` it is for everyone, also for those who join later**
+
+```
+hide %players% (from|for) %players%
+hide %players%
+```
+
+Example:
+
+```skript
+hide player from all players
+```
+
+**Shows hidden players again**
+
+```
+(reveal|unhide|show) %players% (to|for|from) %players%
+(reveal|unhide) %players%
+```
+
+Example:
+
+```skript
+reveal player to all players
+```
+
+### Hidden players: conditions
+
+**Is a player shown to another, or hidden by a script? What stands between them doesn't matter, see `line of sight` for that**
+
+```
+%players% can see %players%
+%players% is (visible|invisible) (to|for) %players%
+```
+
+Example:
+
+```skript
+if player can see {boss}:
+	send "There"
+```
+
+### Hidden players: values
+
+**The players that someone can't see because of a script**
+
+```
+[(all [[of] the]|the)] hidden players (of|for) %players%
+[(all [[of] the]|the)] players hidden (from|for|by) %players%
+```
+
+Example:
+
+```skript
+reveal hidden players of player to player
 ```
 
 ## Players
@@ -4404,6 +4404,18 @@ Example:
 kick player due to "&cNo spam"
 ```
 
+**Bans the address of someone**
+
+```
+(IP(-| |)ban|ban IP[s] of) %players% [(by reason of|because [of]|on account of|due to|with reason) %text%]
+```
+
+Example:
+
+```skript
+ip-ban player
+```
+
 **Bans someone by name. With a time the ban ends by itself**
 
 ```
@@ -4427,18 +4439,6 @@ Example:
 
 ```skript
 unban "Notch"
-```
-
-**Bans the address of someone**
-
-```
-(IP(-| |)ban|ban IP[s] of) %players% [(by reason of|because [of]|on account of|due to|with reason) %text%]
-```
-
-Example:
-
-```skript
-ip-ban player
 ```
 
 **Changes who may join while the whitelist is on**
@@ -4779,6 +4779,31 @@ Example:
 equip last spawned entity with diamond helmet and iron sword
 ```
 
+**Makes animals, villagers and zombies young or old**
+
+```
+make %entities% [(a|an)] (baby|child|(adult|grown up))
+```
+
+Example:
+
+```skript
+make last spawned entity a baby
+```
+
+**Makes animals the pets of someone, or wild again. Without a name it is for the player of the event**
+
+```
+(tame|domesticate) %entities% [(for|to) %player%]
+(untame|undomesticate) %entities%
+```
+
+Example:
+
+```skript
+tame last spawned entity for player
+```
+
 ### Mobs and health: conditions
 
 **Is a potion effect working on them?**
@@ -4793,6 +4818,149 @@ Example:
 ```skript
 if player has night vision:
 	send "You can see in the dark"
+```
+
+**Is it on fire?**
+
+```
+%entities% is (burning|ignited|on fire)
+```
+
+Example:
+
+```skript
+if player is burning:
+	extinguish player
+```
+
+**By a potion or a script. Whether a player is hidden from another asks `can see`**
+
+```
+%entities% is (invisible|visible)
+```
+
+Example:
+
+```skript
+if target entity is invisible:
+	send "I can feel something here"
+```
+
+**Does it have a shining outline?**
+
+```
+%entities% is glowing
+```
+
+Example:
+
+```skript
+if target entity is glowing:
+	send "Found it!"
+```
+
+**Was it told to make no sounds?**
+
+```
+%entities% is silent
+```
+
+Example:
+
+```skript
+if target entity is silent:
+	unsilence target entity
+```
+
+**Does it fall? See `disable gravity`**
+
+```
+%entities% has gravity
+```
+
+Example:
+
+```skript
+if target entity doesn't have gravity:
+	enable gravity of target entity
+```
+
+**Is an animal, a villager or a zombie young?**
+
+```
+%entities% is (a (baby|child)|an adult)
+```
+
+Example:
+
+```skript
+if target entity is a baby:
+	send "How cute"
+```
+
+**Does an animal belong to someone?**
+
+```
+%entities% is (tamed|domesticated|untamed)
+```
+
+Example:
+
+```skript
+if target entity is tamed:
+	send "Somebody's pet"
+```
+
+**Was a pet told to sit?**
+
+```
+%entities% is sitting
+```
+
+Example:
+
+```skript
+if target entity is sitting:
+	send "Good dog"
+```
+
+**Is a player in a bed?**
+
+```
+%entities% is (sleeping|asleep)
+```
+
+Example:
+
+```skript
+if player is sleeping:
+	send action bar "Good night"
+```
+
+**Does a player fly with an elytra?**
+
+```
+%entities% is gliding
+```
+
+Example:
+
+```skript
+if player is gliding:
+	push player up with speed 1
+```
+
+**Does a player swim? Standing in water is `is in water`**
+
+```
+%entities% is swimming
+```
+
+Example:
+
+```skript
+if player is swimming:
+	send action bar "Splash"
 ```
 
 **Does it live?**
@@ -4838,7 +5006,7 @@ if player is on ground:
 
 ```
 %entities% is (in|within|swimming in) (water|lava)
-%entities% is (swimming|wet)
+%entities% is wet
 ```
 
 Example:
@@ -5093,7 +5261,7 @@ Example:
 send "%nearest player to player%"
 ```
 
-**The mob or player someone looks at**
+**The mob or player that a player looks at, or that a mob attacks. For mobs it can be changed** (can be changed)
 
 ```
 [the] target[ed] [%entitytype%] [entity] [of %entities%]
@@ -5104,6 +5272,32 @@ Example:
 
 ```skript
 damage player's target by 1 heart
+```
+
+**One of the mobs of a kind by chance**
+
+```
+[a] random %entitytype% [out] of %entities%
+```
+
+Example:
+
+```skript
+kill random zombie of all mobs
+```
+
+**Whom a pet belongs to; it can be someone who is offline** (can be changed)
+
+```
+[the] (owner|tamer) of %entities%
+%entities%'[s] (owner|tamer)
+```
+
+Example:
+
+```skript
+if owner of target entity is player:
+	send "That's your dog"
 ```
 
 ## Moving and teleporting
@@ -5366,6 +5560,19 @@ if player's inventory has space for 5 diamonds:
 
 ### Inventories and menus: values
 
+**How many of an item someone has**
+
+```
+[the] (amount|number|count) of %items% (in|of) %inventory/player%
+```
+
+Example:
+
+```skript
+if amount of diamonds in player's inventory >= 10:
+	send "Rich"
+```
+
 **What is in the ender chest of a player**
 
 ```
@@ -5451,7 +5658,7 @@ if player's current inventory is {-shop}:
 **The slots that have some kind of item**
 
 ```
-[all [[of] the]] %items% ([with]in|contained in) [[the] inventor(y|ies)] %inventories%
+[all [[of] the]] %itemtypes% ([with]in|contained in) [[the] inventor(y|ies)] %inventories%
 ```
 
 Example:
@@ -5472,19 +5679,6 @@ Example:
 ```skript
 loop items in player's inventory:
 	send "%loop-value%"
-```
-
-**How many of an item someone has**
-
-```
-[the] (amount|number|count) of %items% (in|of) %inventory/player%
-```
-
-Example:
-
-```skript
-if amount of diamonds in player's inventory >= 10:
-	send "Rich"
 ```
 
 **How many rows a menu has**
@@ -6046,7 +6240,7 @@ set weather to rain
 Example:
 
 ```skript
-if environment of player's world is "nether":
+if environment of player's world is nether:
 	send "Hot"
 ```
 
@@ -6130,7 +6324,7 @@ send script name
 **Lets lightning strike. With `effect` it hurts nobody**
 
 ```
-(strike|create) lightning ( effect) [%direction% %locations%]
+(strike|create) lightning effect [%direction% %locations%]
 (strike|create) lightning [%direction% %locations%]
 ```
 
@@ -6334,7 +6528,7 @@ Example:
 send angle between {_a} and {_b}
 ```
 
-**One number of a vector**
+**One number of a vector. It can be changed if the vector is in a variable** (can be changed)
 
 ```
 [the] (x|y|z) [component] of %vectors%
@@ -6344,7 +6538,8 @@ send angle between {_a} and {_b}
 Example:
 
 ```skript
-send y component of {_v}
+set {_v} to vector(1, 2, 3)
+set y of {_v} to 5
 ```
 
 **The length multiplied with itself**
@@ -6642,7 +6837,7 @@ if player is within 5 blocks of {spawn}:
 **Where something is, from a place or from where someone looks**
 
 ```
-[%number% [(block|met(er|re))[s]] [to the]] (north (north[ ]east)|north (north[ ]west)|south (south[ ]east)|south (south[ ]west)|north|south|east|west)[ward[s]|ern|erly] [of]
+[%number% [(block|met(er|re))[s]] [to the]] ((north[ ]east)|(north[ ]west)|(south[ ]east)|(south[ ]west)|north|south|east|west)[ward[s]|ern|erly] [of]
 [%number% [(block|met(er|re))[s]]] ((above|over|up[ward[s]])|(below|under[neath]|beneath|down[ward[s]]))
 [%number% [(block|met(er|re))[s]]] [horizontal[ly]] ((in front [of]|forward[s])|(behind|backward[s])|([to the] left [of])|([to the] right [of]))
 (at|in|on|to)
@@ -6971,7 +7166,7 @@ if {_x} < 10:
 %objects% (is|are) neither [equal to] %objects%
 %objects% (isn't|is not|aren't|are not|was not|wasn't) [equal to|the same as|one of] %objects%
 %objects% (is|are|was|were|will be) [equal to|the same as|one of] %objects%
-%objects% not:!= %objects%
+%objects% != %objects%
 %objects% (==|=) %objects%
 ```
 

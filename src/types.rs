@@ -44,6 +44,7 @@ types! {
     SCRIPT 29 "script" "scripts";
     TAG 30 "minecraft tag" "minecraft tags" "minecrafttag" "minecrafttags" "tag" "tags";
     QUEUE 31 "queue" "queues";
+    ENVIRONMENT 33 "environment" "environments" "world environment" "world environments";
     FUNC 32 "function" "functions" "executable" "executables";
 }
 pub const ANY: Ty = Ty((1 << 40) - 1);

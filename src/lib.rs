@@ -27,6 +27,8 @@ mod vars;
 #[cfg(test)]
 mod guide;
 #[cfg(test)]
+mod site;
+#[cfg(test)]
 mod tests;
 
 use gourd_plugin::*;

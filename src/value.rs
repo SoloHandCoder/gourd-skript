@@ -942,7 +942,9 @@ pub fn literals(s: &str, want: Ty) -> Vec<Value> {
         if let Some(k) = names::entity(bare) {
             let v = Value::Kind(k);
             // `a zombie` is a mob, `an egg` an item
-            if out.is_empty() { out.push(v) } else if names::exists(NameKind::Item, &bare.replace(' ', "_")) { out.push(v) } else { out.insert(0, v) }
+            let name = bare.replace(' ', "_");
+            let item = [Some(&*name), name.strip_suffix('s')].into_iter().flatten().any(|n| names::exists(NameKind::Item, n));
+            if out.is_empty() { out.push(v) } else if item { out.push(v) } else { out.insert(0, v) }
         }
     }
     if is(types::WEATHER) {
@@ -953,6 +955,15 @@ pub fn literals(s: &str, want: Ty) -> Vec<Value> {
             _ => None,
         };
         out.extend(w.map(|w| Value::Word(types::WEATHER, w.into())));
+    }
+    if is(types::ENVIRONMENT) {
+        let w = match &*low {
+            "normal" | "overworld" => Some("normal"),
+            "nether" | "the nether" => Some("nether"),
+            "end" | "the end" => Some("the end"),
+            _ => None,
+        };
+        out.extend(w.map(|w| Value::Word(types::ENVIRONMENT, w.into())));
     }
     if is(types::CAUSE) {
         let low = match &*low {

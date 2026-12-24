@@ -1,0 +1,2395 @@
+== expression name = {variable}
+-- Set it once, use it anywhere, also after a restart.
+command /setmotto <text>:
+	permission: my.motto
+	trigger:
+		set {motto} to arg-1
+
+on join:
+	if {motto} is set:
+		send "&e%{motto}%" to player
+-- Names can have spaces.
+on break of diamond ore:
+	add 1 to {found diamonds}
+	broadcast "&bDiamonds found on this server: %{found diamonds}%"
+-- Switches a rule on and off for everybody.
+command /build:
+	permission: my.build
+	trigger:
+		if {building is forbidden} is set:
+			delete {building is forbidden}
+			broadcast "&aYou can build again."
+		else:
+			set {building is forbidden} to true
+			broadcast "&cNobody can build now."
+
+on place:
+	if {building is forbidden} is set:
+		cancel event
+
+== expression local name = {_local variable}
+-- Remembers a place only as long as the command runs.
+command /peek:
+	trigger:
+		set {_before} to player's location
+		teleport player to spawn
+		wait 5 seconds
+		teleport player to {_before}
+-- Keeps a result, so that it isn't calculated twice.
+command /dice:
+	trigger:
+		set {_eyes} to random integer between 1 and 6
+		if {_eyes} is 6:
+			broadcast "&6%player% has rolled a 6!"
+		else:
+			send "You rolled a %{_eyes}%."
+-- Counts inside of a loop.
+command /oldies:
+	trigger:
+		loop all players:
+			if loop-player's level > 30:
+				add 1 to {_count}
+		send "%{_count} ? 0% players have more than 30 levels."
+
+== expression memory name = {-variable in memory}
+-- A game that is over anyway when the server stops.
+command /startgame:
+	trigger:
+		if {-game} is true:
+			send "&cThere is already a game."
+			stop
+		set {-game} to true
+		broadcast "&aThe game begins. It takes one minute."
+		wait 1 minute
+		set {-game} to false
+		broadcast "&cThe game is over."
+-- Counts since the last start of the server.
+on join:
+	add 1 to {-joins today}
+	log "%{-joins today}% joins since the start"
+-- Remembers a choice until the server stops.
+command /side <text>:
+	trigger:
+		if arg-1 is "red" or "blue":
+			set {-side::%player%} to arg-1
+			send "&aYou are on the %arg-1% side."
+
+== expression name player = {variable::%player%}
+-- A number of its own for every player.
+on death of zombie:
+	if attacker is a player:
+		add 1 to {zombies::%attacker%}
+		send action bar "&2%{zombies::%attacker%}% zombies" to attacker
+-- The same variable for someone else: use the argument in the name.
+command /note <player> <text>:
+	permission: my.notes
+	trigger:
+		set {note::%arg-1%} to arg-2
+		send "Saved."
+
+command /shownote <player>:
+	permission: my.notes
+	trigger:
+		send "%{note::%arg-1%} ? "There is nothing."%"
+-- Any other text can stand in a name, too.
+command /setwarp <text>:
+	permission: my.warps
+	trigger:
+		set {warp::%arg-1%} to player's location
+
+command /warp <text>:
+	trigger:
+		teleport player to {warp::%arg-1%}
+
+== expression list = {list::*}
+-- A waiting list: join, leave and see who is there.
+command /queue:
+	trigger:
+		if {-queue::*} contains player:
+			remove player from {-queue::*}
+			send "You left the queue."
+		else:
+			add player to {-queue::*}
+			send "You are number %size of {-queue::*}%."
+		send "&7Waiting: %{-queue::*}%"
+-- Each player has a list of their own.
+command /friend <offline player>:
+	trigger:
+		add arg-1 to {friends::%player%::*}
+		send "Your friends: %{friends::%player%::*}%"
+-- Goes through a list. `loop-index` is the name in the list, `loop-value` what is kept there.
+command /warps:
+	trigger:
+		loop {warps::*}:
+			send "&e%loop-index%&7: %loop-value%"
+
+== expression objects where = Only those that ... (where)
+-- Speaks only to players who are low on health.
+every 30 seconds:
+	loop all players where [input's health is less than 3]:
+		send "&cYou should eat something." to loop-value
+-- Counts how many players are in the Nether.
+command /nether-count:
+	trigger:
+		set {_there::*} to all players where [input's world is world "world_nether"]
+		send "%size of {_there::*}% players are in the Nether."
+-- Takes the big numbers out of a list.
+command /high:
+	trigger:
+		set {_scores::*} to 12, 80, 45 and 99
+		set {_high::*} to {_scores::*} where [input > 50]
+		send "High scores: %{_high::*}%"
+
+== expression objects objects = This, or else that ( ? )
+-- Shows 0 instead of nothing for people who have no coins yet.
+command /purse:
+	trigger:
+		send "You have %{coins::%player%} ? 0% coins."
+-- Uses the nickname if there is one.
+on chat:
+	set {_name} to {nick::%player%} ? player's name
+	set chat format to "&7%{_name}%: &f%message%"
+-- The same in words.
+command /where-is-home:
+	trigger:
+		set {_place} to {home::%player%} otherwise spawn of world "world"
+		send "Home is at %{_place}%."
+
+== expression objects if condition else objects = This if ..., else that
+-- Other colours for operators.
+on join:
+	set {_color} to "&c" if player is op else "&7"
+	set join message to "%{_color}%%player% &fis here"
+-- Says it right for one and for many.
+command /online:
+	trigger:
+		set {_word} to "player" if player count is 1 else "players"
+		send "There are %player count% %{_word}% online."
+-- Different gifts in the same line.
+on join:
+	give player (cake if player has permission "my.vip" else cookie)
+
+== expression whether condition = Whether something is true
+-- Remembers if someone was flying before.
+command /land:
+	trigger:
+		set {_flew} to whether player is flying
+		make player stop flying
+		if {_flew} is true:
+			send "Back on the ground."
+		else:
+			send "You weren't flying."
+-- Shows true or false.
+command /amiop:
+	trigger:
+		send "Operator: %whether player is op%"
+-- Shows more than one answer at once.
+command /check <player>:
+	trigger:
+		send "Flying: %whether arg-1 is flying%, operator: %whether arg-1 is op%"
+
+== expression number number = Calculating ( + - * / ^ )
+-- A small calculator.
+command /calc <number> <text> <number>:
+	trigger:
+		if arg-2 is "+":
+			send "= %arg-1 + arg-3%"
+		else if arg-2 is "-":
+			send "= %arg-1 - arg-3%"
+		else if arg-2 is "x":
+			send "= %arg-1 * arg-3%"
+		else:
+			send "Use +, - or x."
+-- Multiplying comes before adding; brackets come first.
+command /cost <integer>:
+	trigger:
+		set {_price} to (arg-1 + 2) * 5
+		send "%arg-1% pieces cost %{_price}% coins, with 2 for the box."
+-- Works with times, too.
+command /jail <player>:
+	permission: my.jail
+	trigger:
+		set {free at::%arg-1%} to now + 10 minutes
+		send "&cYou are free at %{free at::%arg-1%}%." to arg-1
+
+== expression link https example com text = Clickable text
+-- A link that opens a page.
+command /website:
+	trigger:
+		send "&7Our page: <link:https://example.com>&b&nexample.com"
+-- A button in the chat that runs a command.
+on first join:
+	send "<cmd:/rules><tooltip:&7Click to read them>&a[Read the rules]" to player
+-- Writes the beginning of a command, so the player only has to add the rest.
+command /helpme:
+	trigger:
+		loop all ops:
+			send "<sgt:/msg %loop-op% >&e[Ask %loop-op%]"
+
+== expression 5 diamonds = Items and blocks by name
+-- Numbers, names and enchantments.
+command /kit:
+	cooldown: 1 day
+	trigger:
+		give player iron sword of sharpness 2 and unbreaking 1
+		give player 32 cooked beef
+		give player 4 oak logs
+-- A word can mean a whole group: any sword counts.
+on damage by player:
+	if attacker is holding any sword:
+		draw 5 crit particles at victim
+-- Details of a block stand in brackets.
+command /stairs:
+	trigger:
+		set player's target block to oak stairs[facing=east]
+
+== expression text with expression = "Text"
+-- Puts the name and a number into a text.
+on level up:
+	send "Well done, %player%! You have level %new level%." to player
+-- A quote and a percent sign in a text are written twice.
+command /sale:
+	trigger:
+		broadcast "The word is ""sale"": everything costs 50%% less!"
+-- Even calculations and other texts can stand between the percent signs.
+command /tomorrow:
+	trigger:
+		send "Players: %player count%, free places: %max players - player count%"
+
+== expression a c l = Colours and styles
+-- Codes with & and a letter or digit.
+command /colors:
+	trigger:
+		send "&aGreen &bblue &cred &eyellow &lbold &oslanted"
+-- Names in pointed brackets, for people who can't remember the codes.
+on join:
+	send "<gold>Welcome <white>back, <green><bold>%player%<reset>!" to player
+-- Any colour you like.
+command /sunset:
+	trigger:
+		send "&#ff8800This is orange, <#ff3366>and this is pink."
+
+== section if any = If any
+-- One good reason is enough to come in.
+on walking on iron block:
+	if any:
+		player is op
+		player has permission "my.vip"
+		{invited::*} contains player
+	then:
+		send "&aCome in!" to player
+	else:
+		push player backwards with speed 1
+-- Warns people who are in danger, for whatever reason.
+every 5 seconds:
+	loop all players:
+		if any:
+			loop-player's health is less than 3
+			loop-player's food level is less than 2
+			loop-player is in lava
+		then:
+			send action bar "&c&lDanger!" to loop-player
+-- Several places where nobody may build.
+on place:
+	if any:
+		player is within 20 blocks of spawn
+		player's y-coordinate > 250
+	then:
+		cancel event
+		send "&cNot here." to player
+
+== section if = If all
+-- Everything must fit before the treasure opens.
+on right click on ender chest:
+	if all:
+		player is holding a tripwire hook
+		name of player's tool is "&6Old key"
+		player's level is greater than 4
+	then:
+		give player 3 diamonds
+		send "&6The old lock opens." to player
+-- Gives shy people who sit still in the dark a present.
+command /hidden:
+	trigger:
+		if all:
+			player is sneaking
+			light level at player < 5
+		then:
+			send "&8Nobody can see you."
+		else:
+			send "&7Everybody can see you."
+-- A door for people with the right key.
+on right click on iron door:
+	if all:
+		player is holding tripwire hook
+		player's level is greater than 5
+	then:
+		send "&aClick! The guard lets you in." to player
+		teleport player to location 2 blocks in front of player
+
+== section if condition = If
+-- Something happens only for some players.
+on join:
+	if player has permission "my.vip":
+		set player's walk speed to 0.25
+		send "&6You are a VIP, so you walk faster." to player
+-- Three cases, one below the other. The first that fits counts.
+command /rank:
+	trigger:
+		if {zombies::%player%} >= 100:
+			send "&6Zombie king"
+		else if {zombies::%player%} >= 10:
+			send "&eZombie hunter"
+		else:
+			send "&7Zombie food"
+-- An if inside another one.
+on right click with paper:
+	if player's tool is named "&6Ticket":
+		if player's level < 5:
+			send "&cYou must have level 5." to player
+		else:
+			teleport player to {theatre}
+
+== section else if any = Else if any
+-- Free for operators, cheap for friends, expensive for others.
+command /entry:
+	trigger:
+		if player is op:
+			send "You pay nothing."
+		else if any:
+			player has permission "my.friend"
+			{friends::*} contains player
+		then:
+			send "You pay 5 coins."
+		else:
+			send "You pay 20 coins."
+-- Sorts what someone holds.
+command /whatisit:
+	trigger:
+		if player's tool is empty:
+			send "Nothing."
+		else if any:
+			player's tool is any sword
+			player's tool is a bow
+		then:
+			send "Something to fight with."
+-- Three groups of prices.
+command /ticket:
+	trigger:
+		if player is op:
+			set {_price} to 0
+		else if any:
+			player has permission "my.vip"
+			player's level > 40
+		then:
+			set {_price} to 5
+		else:
+			set {_price} to 10
+		send "Your ticket costs %{_price}% coins."
+
+== section else if = Else if all
+-- Checks a second set of conditions when the first didn't fit.
+command /fish:
+	trigger:
+		if player isn't in water:
+			send "&cYou must stand in water."
+		else if all:
+			it is raining
+			player is holding a fishing rod
+		then:
+			give player 2 salmon
+			send "&9The fish like the rain."
+		else:
+			send "&7Nothing today."
+-- Good weapons only for good players.
+on right click with netherite sword:
+	if player is op:
+		stop
+	else if all:
+		player's level is less than 30
+		player doesn't have permission "my.strong"
+	then:
+		drop player's tool at player
+		clear player's tool
+		send "&cIt is too heavy for you." to player
+
+== section else if condition = Else if
+-- Marks for a test.
+command /mark <integer>:
+	trigger:
+		if arg-1 >= 90:
+			send "&aVery good"
+		else if arg-1 >= 60:
+			send "&eGood"
+		else if arg-1 >= 40:
+			send "&6It will do"
+		else:
+			send "&cTry again"
+-- Other greetings at other times.
+on join:
+	if time in player's world is between 6:00 and 12:00:
+		send "Good morning!" to player
+	else if time in player's world is between 12:00 and 18:00:
+		send "Good afternoon!" to player
+	else:
+		send "Good evening!" to player
+-- What somebody holds decides what happens.
+on right click:
+	if player is holding feather:
+		push player upwards with speed 1
+	else if player is holding sugar:
+		apply speed to player for 10 seconds
+	else if player is holding honey bottle:
+		apply slowness to player for 10 seconds
+
+== section else = Else
+-- Heads or tails.
+command /coin:
+	trigger:
+		chance of 50%:
+			send "&eHeads"
+		else:
+			send "&7Tails"
+-- What to do if there is no home.
+command /gohome:
+	trigger:
+		if {home::%player%} is set:
+			teleport player to {home::%player%}
+		else:
+			send "&cYou have no home yet. Use /savehome."
+
+command /savehome:
+	trigger:
+		set {home::%player%} to player's location
+-- Either on or off.
+command /night-vision:
+	trigger:
+		if player has night vision:
+			remove night vision from player
+			send "&7It is dark again."
+		else:
+			apply night vision to player for 1 hour
+			send "&eYou see everything."
+
+== section then = Then
+-- What happens when one of the conditions above is true.
+on place:
+	if any:
+		event-block is sand
+		event-block is gravel
+	then:
+		send "&7Careful, this falls." to player
+-- What happens when all of them are true.
+command /brew:
+	trigger:
+		if all:
+			player's inventory contains a glass bottle
+			player's inventory contains sugar
+		then:
+			remove glass bottle and sugar from player's inventory
+			give player honey bottle
+			send "&eMmh, sweet!"
+
+== section loop number time = Loop ... times
+-- Counts down.
+command /countdown-now:
+	trigger:
+		loop 5 times:
+			broadcast "&e%6 - loop-number%"
+			wait 1 second
+		broadcast "&aGo!"
+-- A pile of chickens.
+command /chickens <integer=5>:
+	permission: my.chickens
+	trigger:
+		loop arg-1 times:
+			spawn a chicken 3 blocks above player
+			wait 5 ticks
+-- Lets hearts rise, one after the other.
+command /love <player>:
+	trigger:
+		loop 10 times:
+			draw 2 heart particles above arg-1
+			wait 5 ticks
+
+== section loop object object in objects = For index and value in ...
+-- A list with names and numbers.
+command /scores:
+	trigger:
+		for {_name}, {_points} in {score::*}:
+			send "&7%{_name}%: &f%{_points}%"
+-- Checks prices and corrects those that are too low.
+command /fixprices:
+	permission: my.prices
+	trigger:
+		for index {_item}, value {_price} in {price::*}:
+			if {_price} < 1:
+				set {price::%{_item}%} to 1
+				send "%{_item}% costs 1 now."
+-- Sends each price of a shop with its name.
+on load:
+	set {shop prices::apple} to 2
+	set {shop prices::bread} to 5
+
+command /prices:
+	trigger:
+		for each {_item}, {_price} in {shop prices::*}:
+			send "&e%{_item}%&7: %{_price}% coins"
+
+== section loop object in objects = For each ... in ...
+-- Heals everyone, one after the other.
+command /healall:
+	permission: my.healall
+	trigger:
+		for each {_p} in all players:
+			heal {_p}
+			send "&aYou feel better." to {_p}
+-- Gives every item of a small list.
+on first join:
+	for {_thing} in stone axe, 8 torches and oak boat:
+		give {_thing} to player
+		wait 1 second
+-- Stones in every corner of an area.
+command /mark-corners:
+	permission: my.build
+	trigger:
+		for {_corner} in {corner::*}:
+			set block at {_corner} to glowstone
+
+== section loop objects = Loop
+-- Something for everyone who is online.
+command /cookies:
+	permission: my.cookies
+	trigger:
+		loop all players:
+			give loop-player 1 cookie
+			send "&6A cookie from %player%!" to loop-player
+-- All blocks around you.
+command /torchlight:
+	trigger:
+		loop blocks in radius 4 around player:
+			if loop-block is water:
+				set loop-block to ice
+-- A list with its names: `loop-index` is the name, `loop-value` the value.
+command /homes:
+	trigger:
+		loop {homes::%player%::*}:
+			send "&e%loop-index% &7is at %loop-value%"
+-- Numbers from 1 to 5.
+command /squares:
+	trigger:
+		loop integers from 1 to 5:
+			send "%loop-value% x %loop-value% = %loop-value * loop-value%"
+
+== section do while condition = Do while
+-- Rolls until it isn't a 6 any more, but at least once.
+command /roll:
+	trigger:
+		do while {_dice} is 6:
+			set {_dice} to random integer between 1 and 6
+			send "You rolled %{_dice}%."
+			wait 10 ticks
+-- Looks for a free place above, and moves at least one block.
+command /up:
+	trigger:
+		set {_at} to player's location
+		do while block at {_at} is solid:
+			set {_at} to {_at} ~ vector(0, 1, 0)
+		teleport player to {_at}
+-- Asks at least once.
+command /roll-high:
+	trigger:
+		do while {_n} < 5:
+			set {_n} to random integer between 1 and 6
+			add 1 to {_tries}
+		send "%{_n}% after %{_tries}% tries"
+
+== section while condition = While
+-- A spark above everyone who sneaks, until they get up.
+on sneak toggle:
+	while player is sneaking:
+		draw 3 happy villager particles above player
+		wait 5 ticks
+-- Doubles until it is big enough.
+command /doubling:
+	trigger:
+		set {_n} to 1
+		while {_n} < 1000:
+			set {_n} to {_n} * 2
+		send "The first power of two above 1000 is %{_n}%."
+-- Rains arrows until you stop it.
+command /arrows:
+	permission: my.arrows
+	trigger:
+		set {-arrows} to true
+		while {-arrows} is true:
+			spawn arrow at location 15 above player
+			wait 10 ticks
+
+command /noarrows:
+	permission: my.arrows
+	trigger:
+		set {-arrows} to false
+
+== effect cancel cooldown = Cancel the cooldown
+-- The player doesn't have to wait if nothing happened.
+command /lucky <player>:
+	cooldown: 1 hour
+	trigger:
+		if arg-1 is player:
+			send "&cNot yourself!"
+			cancel the cooldown
+			stop
+		give arg-1 1 emerald
+-- Half of the time you can try again at once.
+command /wheel:
+	cooldown: 10 minutes
+	trigger:
+		chance of 50%:
+			cancel the cooldown
+			send "&aNothing, but you can turn the wheel again!"
+		else:
+			give player 2 gold ingots
+-- Operators can use it as often as they want.
+command /freefood:
+	cooldown: 1 hour
+	trigger:
+		give player 8 bread
+		if player is op:
+			cancel the cooldown
+
+== effect continue = Continue
+-- Goes on with the next player and leaves this one out.
+command /bringall:
+	permission: my.bringall
+	trigger:
+		loop all players:
+			if loop-player is player:
+				continue
+			teleport loop-player to player
+-- Only the odd numbers.
+command /odd:
+	trigger:
+		loop integers from 1 to 9:
+			if loop-value mod 2 is 0:
+				continue
+			send "%loop-value%"
+-- Skips empty places.
+command /names-of-items:
+	trigger:
+		loop items in player's inventory:
+			if name of loop-value is not set:
+				continue
+			send "%name of loop-value%"
+
+== effect exit loop = Leave a loop
+-- Stops looking when something was found.
+command /findwater:
+	trigger:
+		loop blocks in radius 10 around player:
+			if loop-block is water:
+				set {_found} to location of loop-block
+				exit loop
+		if {_found} is set:
+			send "There is water at %{_found}%."
+		else:
+			send "It is dry here."
+-- A fishing game with at most ten tries.
+command /luck:
+	trigger:
+		loop 10 times:
+			chance of 20%:
+				send "&aLucky after %loop-number% tries!"
+				stop loop
+			wait 5 ticks
+-- Gives a prize to the first one who fits.
+command /lucky-op:
+	permission: my.prize
+	trigger:
+		loop all players:
+			if loop-player's level > 20:
+				give loop-player diamond
+				broadcast "&b%loop-player% gets a diamond."
+				exit loop
+
+== effect exit = Stop
+-- Ends early if something is missing.
+command /savepoint:
+	trigger:
+		if player isn't on ground:
+			send "&cStand on something first."
+			stop
+		set {save::%player%} to player's location
+		send "&aSaved."
+-- Leaves out the rest for operators.
+on break of bedrock:
+	if player is op:
+		stop
+	cancel event
+	send "&cHow did you do that?" to player
+-- Checks everything at the beginning, so the rest is short.
+command /bigheal:
+	trigger:
+		if player's level < 5:
+			send "&cYou need 5 levels."
+			stop
+		remove 5 from player's level
+		heal player
+
+== effect return objects = Return
+-- Gives back a text.
+function stars(n: number) :: text:
+	if {_n} <= 0:
+		return "&8none"
+	return "&6*" repeated {_n} times
+
+command /stars <integer>:
+	trigger:
+		send stars(arg-1)
+-- Gives back a place, or nothing if there is none.
+function home_of(p: player) :: location:
+	return {home::%{_p}%}
+
+command /visit-home <player>:
+	trigger:
+		set {_place} to home_of(arg-1)
+		if {_place} is set:
+			teleport player to {_place}
+-- Gives back a number that was calculated.
+function price_with_tax(price: number) :: number:
+	return round({_price} * 1.2, 2)
+
+command /tax <number>:
+	trigger:
+		send "With tax: %price_with_tax(arg-1)%"
+
+== effect wait until condition for timespan = Wait until
+-- A drop from high up that doesn't hurt.
+command /skydive:
+	trigger:
+		teleport player to location 80 above player
+		apply slow falling to player for 1 minute
+		wait until player is on ground for 1 minute
+		remove slow falling from player
+		send "&aSafe on the ground."
+-- Waits for a second player, but not for ever.
+command /duel:
+	trigger:
+		send "&7Waiting for someone else..."
+		wait until player count > 1 for 30 seconds
+		if player count is 1:
+			send "&cNobody came."
+			stop
+		broadcast "&6%player% wants to fight!"
+-- Says something as soon as you look at the ground.
+command /look-down:
+	trigger:
+		send "Look at the floor!"
+		wait until player's pitch > 80 for 10 seconds
+		if player's pitch > 80:
+			send "&aWell done."
+		else:
+			send "&7Too slow."
+
+== effect wait timespan = Wait
+-- One message after the other.
+on first join:
+	wait 3 seconds
+	send "&eHello, %player%." to player
+	wait 3 seconds
+	send "&eLook around, and have fun!" to player
+-- A bridge that is gone after ten seconds.
+on right click with stick:
+	set {_block} to block below player
+	if {_block} is air:
+		set {_block} to glass
+		wait 10 seconds
+		set {_block} to air
+-- Takes something back after a while.
+command /borrow-elytra:
+	cooldown: 10 minutes
+	trigger:
+		give player elytra
+		send "&eYou can keep it for one minute."
+		wait 1 minute
+		remove elytra from player's inventory
+
+== effect set objects to objects = Set
+-- Changes a variable.
+command /settax <number>:
+	permission: my.tax
+	trigger:
+		set {tax} to arg-1
+		send "The tax is %{tax}% percent now."
+-- Changes something of a player or of the world.
+command /reborn:
+	trigger:
+		set player's level to 0
+		set player's health to 10
+		set player's food level to 10
+		set time in player's world to 7:00
+-- Fills a whole list at once.
+on load:
+	set {-jokes::*} to "Why did the creeper cross the road? Ssss...", "What is a zombie's favourite food? You."
+
+command /joke:
+	trigger:
+		send random element of {-jokes::*}
+
+== effect add objects to objects = Add
+-- Adds to a number.
+on break of wheat:
+	add 2 to {coins::%player%}
+-- Puts something at the end of a list.
+command /wish <text>:
+	trigger:
+		add "%player%: %arg-1%" to {wishes::*}
+		send "We have %size of {wishes::*}% wishes now."
+-- Puts items into an inventory.
+command /snack:
+	trigger:
+		add 3 apples to player's inventory
+
+== effect increase objects by objects = Increase
+-- Another word for adding to a number.
+on death of skeleton:
+	if attacker is a player:
+		increase {bones::%attacker%} by 1
+-- More health for every ten levels.
+on level up:
+	if new level mod 10 is 0:
+		increase player's max health by 1
+		send "&cYou have one more heart!" to player
+-- Prices go up with every sale.
+command /buy-star:
+	trigger:
+		set {star price} to {star price} ? 10
+		if {coins::%player%} ? 0 >= {star price}:
+			remove {star price} from {coins::%player%}
+			give player nether star
+			increase {star price} by 5
+		else:
+			send "&cA star costs %{star price}% coins today."
+
+== effect give players objects = Give to a player
+-- Gives several things at once.
+command /tools:
+	cooldown: 1 day
+	trigger:
+		give player iron pickaxe, iron axe and iron shovel
+-- An argument tells who gets it, and how many.
+command /sendgold <player> <integer>:
+	permission: my.gold
+	trigger:
+		give arg-1 arg-2 of gold ingot
+		send "&6You got %arg-2% gold from %player%." to arg-1
+-- A tool with a name for new miners.
+command /miner:
+	cooldown: 1 day
+	trigger:
+		give player iron pickaxe named "&7Old pickaxe"
+		give player 16 torches
+
+== effect remove all objects from objects = Remove all
+-- Takes every piece of dirt, however much there is.
+command /cleanup:
+	trigger:
+		remove all dirt from player's inventory
+		remove all cobblestone from player's inventory
+		send "&aYour bag is lighter now."
+-- Takes a name out of a list, even if it is there many times.
+command /forget <text>:
+	trigger:
+		remove all arg-1 from {names::*}
+		send "Left: %{names::*}%"
+-- Everything of one kind out of a bag.
+command /clean:
+	trigger:
+		remove all cobblestone from player's inventory
+		remove all rotten flesh from player's inventory
+		send "&aYour bag is tidy."
+
+== effect remove objects from objects = Remove
+-- Pays from a variable.
+command /buycake:
+	trigger:
+		if {coins::%player%} ? 0 < 20:
+			send "&cA cake costs 20 coins."
+			stop
+		remove 20 from {coins::%player%}
+		give player cake
+-- Takes someone from a list.
+on quit:
+	remove player from {-ready::*}
+-- Takes items from an inventory.
+command /sellgold:
+	trigger:
+		if player's inventory contains 5 gold ingots:
+			remove 5 gold ingots from player's inventory
+			add 50 to {coins::%player%}
+
+== effect reduce objects by objects = Reduce
+-- Another word for taking away.
+on death of player:
+	reduce {lives::%victim%} by 1
+	if {lives::%victim%} <= 0:
+		set victim's gamemode to spectator
+-- Makes someone slower, bit by bit.
+on walking on soul sand:
+	reduce player's food level by 0.5
+	send action bar "&8The sand makes you tired." to player
+-- A magic shield with limited power.
+on damage of player:
+	if {shield::%victim%} ? 0 > 0:
+		reduce {shield::%victim%} by damage
+		cancel event
+		send action bar "&bShield: %rounded {shield::%victim%}%" to victim
+
+== effect reset objects = Reset
+-- Everything as it was at the beginning.
+command /normal:
+	trigger:
+		reset player's walk speed
+		reset player's max health
+		reset display name of player
+		send "You are normal again."
+-- Takes away a colourful name.
+on quit:
+	reset tab list name of player
+-- Back to normal after a potion of speed.
+on consume of milk bucket:
+	reset walk speed of player
+	send "&7You walk normally again." to player
+
+== effect copy objects to objects = Copy a list
+-- Keeps the old list before something changes, with the same names.
+command /backup:
+	permission: my.backup
+	trigger:
+		copy {warp::*} to {old warps::*}
+		send "%size of {old warps::*}% warps copied."
+
+command /restore:
+	permission: my.backup
+	trigger:
+		copy {old warps::*} to {warp::*}
+-- Works on a copy, so the real list stays as it is.
+command /winners:
+	trigger:
+		copy {score::*} to {_copy::*}
+		loop {_copy::*}:
+			if loop-value < 100:
+				delete {_copy::%loop-index%}
+		send "Over 100 points: %indices of {_copy::*}%"
+-- Makes a backup of all homes.
+command /backup-homes:
+	permission: my.admin
+	trigger:
+		copy {home::*} to {home backup::*}
+		send "&a%size of {home backup::*}% homes are saved twice."
+
+== effect sort objects = Sort a list
+-- Smallest first.
+command /sorted <numbers>:
+	trigger:
+		set {_n::*} to arg-1
+		sort {_n::*}
+		send "In order: %{_n::*}%"
+-- The best three jumps.
+command /bestjumps:
+	trigger:
+		set {_all::*} to {jump::*}
+		sort {_all::*} in descending order
+		loop 3 times:
+			send "%loop-number%. %{_all::%loop-number%} ? "nobody"%"
+-- Names by the alphabet.
+command /sorted-players:
+	trigger:
+		loop all players:
+			add name of loop-player to {_names::*}
+		sort {_names::*}
+		send "%{_names::*}%"
+
+== effect shuffle objects = Shuffle a list
+-- Puts players into two teams by chance.
+command /teams:
+	permission: my.teams
+	trigger:
+		set {_players::*} to all players
+		shuffle {_players::*}
+		loop {_players::*}:
+			if loop-index parsed as number mod 2 is 0:
+				set {team::%loop-value%} to "red"
+			else:
+				set {team::%loop-value%} to "blue"
+			send "You are in team %{team::%loop-value%}%." to loop-value
+-- Asks questions in a new order each time.
+on load:
+	set {-questions::*} to "What is 7 x 8?", "Who was here first?" and "What do cows drink?"
+
+command /quiz:
+	trigger:
+		shuffle {-questions::*}
+		loop {-questions::*}:
+			broadcast "&e%loop-value%"
+			wait 10 seconds
+-- Deals cards.
+command /cards:
+	trigger:
+		set {_cards::*} to integers from 1 to 10
+		shuffle {_cards::*}
+		send "Your cards: %{_cards::1}%, %{_cards::2}% and %{_cards::3}%"
+
+== effect delete objects = Delete
+-- Forgets a single variable.
+command /delhome:
+	trigger:
+		delete {home::%player%}
+		send "Your home is gone."
+-- Empties a whole list.
+command /resetscores:
+	permission: my.reset
+	trigger:
+		clear {score::*}
+		broadcast "&cAll scores are back to nothing."
+-- Removes a mob or a block.
+command /remove-target:
+	permission: my.remove
+	trigger:
+		delete player's target
+
+== effect condition if condition = Do something if ... (in one line)
+-- Short for an `if` with one line below it.
+on join:
+	send "&cThere are open reports." to player if player is op
+	give player 1 bread if player's food level < 5
+-- Leaves out who is far away.
+command /near:
+	trigger:
+		loop all players:
+			send "%loop-player%" to player if distance between loop-player and player < 50
+-- Two short lines instead of four.
+on join:
+	give player 3 torches if it is night
+	broadcast "&6A VIP is here!" if player has permission "my.vip"
+
+== condition chance of number = Chance
+-- Good luck when breaking leaves.
+on break of leaves:
+	chance of 5%:
+		drop 1 golden apple at event-block
+-- If it goes wrong.
+command /openlock:
+	trigger:
+		if chance of 30% fails:
+			send "&cThe lock doesn't move."
+			stop
+		send "&aClick! It is open."
+		play sound "block.iron_door.open" to player
+-- One of ten zombies carries gold.
+on death of zombie:
+	if chance of 10%:
+		drop gold ingot at victim
+
+== condition numbers is divisible by number = Is divisible by
+-- A present for every hundredth block.
+on break:
+	add 1 to {blocks::%player%}
+	if {blocks::%player%} is divisible by 100:
+		give player 1 experience bottle
+-- Finds out if a year has a February with 29 days.
+command /leapyear <integer>:
+	trigger:
+		if arg-1 is divisible by 4:
+			send "Most likely yes."
+		else:
+			send "No."
+-- Every fifth level brings a present.
+on level up:
+	if new level is divisible by 5:
+		give player emerald
+		send "&aAn emerald for level %new level%!" to player
+
+== condition date was more than timespan = Was ... ago
+-- A bonus for people who come back after a week.
+on join:
+	if {left::%player%} was more than 7 days ago:
+		give player 5 emeralds
+		send "&aWe missed you!" to player
+-- A cooldown of your own.
+on right click with bone:
+	if {-bone::%player%} was less than 10 seconds ago:
+		send action bar "&cNot so fast!" to player
+		stop
+	set {-bone::%player%} to now
+	spawn a wolf at player
+-- Reminds people who haven't voted for a week.
+on join:
+	if {voted::%player%} was more than 7 days ago:
+		send "&ePlease vote for us again: /vote" to player
+
+== condition dates is in the past = Is in the past or future
+-- Only until New Year.
+command /advent:
+	trigger:
+		if date(2030, 12, 24) is in the past:
+			send "&cIt is over. See you next year!"
+		else:
+			give player 1 cookie
+-- Muted people can write again when the time has come.
+command /quiet <player> <timespan>:
+	permission: my.quiet
+	trigger:
+		set {quiet until::%arg-1%} to arg-2 from now
+
+on chat:
+	if {quiet until::%player%} is in the future:
+		cancel event
+		send "&cYou can't write now." to player
+-- A sale that ends by itself.
+command /sale:
+	trigger:
+		if date(2030, 1, 7) is in the future:
+			send "&aEverything costs half."
+		else:
+			send "&7The sale is over."
+
+== condition event is canceled = Is the event cancelled?
+-- Counts only blocks that were really broken.
+on break:
+	if event is not cancelled:
+		add 1 to {really broken::%player%}
+-- Doesn't write down messages that another script has stopped.
+on chat:
+	if event is cancelled:
+		stop
+	log "%player%: %message%" to file "chat"
+-- Counts only hits that did something.
+on damage of player by player:
+	if event isn't cancelled:
+		add 1 to {hits::%attacker%}
+
+== condition objects exist = Is set
+-- Saves a home only if there is none yet.
+command /claim:
+	trigger:
+		if {claim::%player%} is set:
+			send "&cYou already have a place at %{claim::%player%}%."
+		else:
+			set {claim::%player%} to player's location
+			send "&aThis place is yours."
+-- An argument that can be left out.
+command /cure [<player>]:
+	trigger:
+		if arg-1 is not set:
+			heal player
+		else:
+			heal arg-1
+-- A best time that nobody has set yet.
+command /besttime:
+	trigger:
+		if {best time} is set:
+			send "Best: %{best time}%"
+		else:
+			send "Nobody has tried it yet."
+
+== condition objects is empty = Is empty
+-- Nothing in the hand.
+command /sell:
+	trigger:
+		if player's tool is empty:
+			send "&cTake something into your hand."
+			stop
+		add 1 to {coins::%player%}
+		clear player's tool
+-- Only with an empty bag into the arena.
+command /arena-join:
+	trigger:
+		if player's inventory is empty:
+			teleport player to {arena}
+		else:
+			send "&cPut your things away first."
+-- Is anybody on the list?
+command /waiting-list:
+	trigger:
+		if {waiting::*} is empty:
+			send "Nobody is waiting."
+		else:
+			send "Waiting: %{waiting::*}%"
+
+== condition objects contain objects = Contains
+-- Is something in a list?
+command /secret:
+	trigger:
+		if {members::*} contains player:
+			send "&aThe password is ""gourd""."
+		else:
+			send "&cYou are not a member."
+-- Is a word in a text?
+on chat:
+	if message contains "creeper":
+		play sound "entity.creeper.primed" to player
+-- Is an item in an inventory?
+on right click on iron door:
+	if player's inventory doesn't contain a tripwire hook:
+		cancel event
+		send "&cYou have no key." to player
+
+== condition damage was caused by damage causes = Damage was caused by
+-- Fire can't hurt anyone in the workshop.
+on damage of player:
+	if damage was caused by fire or lava:
+		if victim is within 20 blocks of {workshop}:
+			cancel event
+-- Half the damage from explosions.
+on damage:
+	if damage was caused by explosion:
+		set damage to damage / 2
+-- Hunger can't kill.
+on damage of player:
+	if damage was caused by starvation:
+		if victim's health < 3:
+			cancel event
+
+== condition objects is a number = Is a number, text, player ...
+-- Players may name a price, but not a word.
+command /bid <text>:
+	trigger:
+		set {_bid} to arg-1 parsed as number
+		if {_bid} is a number:
+			broadcast "&6%player% offers %{_bid}% coins!"
+		else:
+			send "&c%arg-1% is no price."
+-- Only players count, not mobs.
+on death:
+	if attacker is a player:
+		if victim is not a player:
+			add 1 to {hunted::%attacker%}
+-- Text goes one way, numbers another.
+command /what-is <object>:
+	trigger:
+		if arg-1 is a number:
+			send "A number."
+		else:
+			send "Something else: %arg-1%"
+
+== condition objects is between object and object = Is between
+-- Diamonds are deep down.
+command /ishigh:
+	trigger:
+		if player's y-coordinate is between -64 and 16:
+			send "&bYou could find diamonds here."
+		else:
+			send "&7Go deeper."
+-- Only numbers in a range.
+command /setspeed <number>:
+	trigger:
+		if arg-1 is between 1 and 5:
+			set player's walk speed to arg-1 / 10
+		else:
+			send "&cFrom 1 to 5, please."
+-- School hours.
+every 1 hour in world "world":
+	if time in world "world" is between 8:00 and 12:00:
+		broadcast "&eIt is morning. Off to work!"
+
+== condition objects greater than or equal to objects = Is at least ( >= )
+-- Enough coins?
+command /buyhorse:
+	trigger:
+		if {coins::%player%} ? 0 >= 200:
+			remove 200 from {coins::%player%}
+			spawn a horse at player
+		else:
+			send "&cA horse costs 200 coins."
+-- The same in words.
+on right click on enchanting table:
+	if player's level is at least 30:
+		send "&dYou can have the best enchantments." to player
+-- A rank for a number of kills.
+on death of player:
+	if attacker is a player:
+		add 1 to {kills::%attacker%}
+		if {kills::%attacker%} >= 100:
+			set prefix of attacker to "&4[Hunter] "
+
+== condition objects less than or equal to objects = Is at most ( <= )
+-- A last warning.
+on damage of player:
+	if health of victim - damage <= 2:
+		send title "&4Run!" to victim
+-- A small group only.
+command /party-start:
+	trigger:
+		if player count is at most 10:
+			broadcast "&dA cosy little party!"
+		else:
+			broadcast "&dA huge party!"
+-- Beginners get help.
+on join:
+	if player's level <= 3:
+		send "&7Tip: /guide explains everything." to player
+
+== condition objects greater than objects = Is greater than ( > )
+-- Above the clouds.
+every 10 seconds:
+	loop all players:
+		if loop-player's y-coordinate is greater than 200:
+			send action bar "&bThe air is thin up here." to loop-player
+-- Later than a moment: dates can be compared, too.
+command /isitover:
+	trigger:
+		if now > {end of the game}:
+			send "Yes, it is over."
+		else:
+			send "Not yet."
+-- Nobody can carry too much gold.
+every 1 minute:
+	loop all players:
+		if amount of gold block in loop-player's inventory > 64:
+			apply slowness to loop-player for 1 minute
+
+== condition objects less than objects = Is less than ( < )
+-- Only small amounts.
+command /borrow <integer>:
+	trigger:
+		if arg-1 is less than 100:
+			add arg-1 to {coins::%player%}
+			add arg-1 to {debt::%player%}
+		else:
+			send "&cThat is too much."
+-- Slow servers need a break.
+every 1 minute:
+	if tps < 15:
+		send "&cThe server is slow: %tps% ticks per second" to all ops
+-- Warns in time.
+on player move:
+	if player's health < 2:
+		send action bar "&4You are nearly dead!" to player
+
+== condition objects is neither objects = Is, is not
+-- Compares a text. Upper and lower case don't matter.
+command /password <text>:
+	trigger:
+		if arg-1 is "pumpkin":
+			teleport player to {secret room}
+		else:
+			send "&cWrong."
+-- One of several is enough with `or`.
+on place:
+	if event-block is lava or fire or tnt:
+		send "&cPlease be careful with that." to player
+-- Something else than expected.
+on gamemode change:
+	if new gamemode is not survival:
+		log "%player% is in %new gamemode% now"
+
+== expression amount of objects = Size of a list
+-- How many are in a list.
+command /members:
+	trigger:
+		send "The club has %size of {members::*}% members: %{members::*}%"
+-- At most five homes.
+command /addhome <text>:
+	trigger:
+		if size of {homes::%player%::*} >= 5:
+			send "&cYou already have 5 homes."
+			stop
+		set {homes::%player%::%arg-1%} to player's location
+-- Counts the zombies around you.
+command /howmany:
+	trigger:
+		set {_n} to amount of zombies in radius 30 of player
+		send "%{_n}% zombies are near you."
+
+== expression indexes of objects in ascending order = Indices, sorted by value
+-- A top list: who has the most coins?
+command /topcoins:
+	trigger:
+		set {_names::*} to indices of {coin list::*} in descending order
+		loop first 5 elements of {_names::*}:
+			send "&6%loop-value%&7: %{coin list::%loop-value%}%"
+-- The fastest runner of a race, where a small number is good.
+command /fastest:
+	trigger:
+		set {_order::*} to indices of {race::*} in ascending order
+		send "&aThe fastest is %first element of {_order::*}%."
+-- The cheapest thing in the shop.
+command /cheapest:
+	trigger:
+		set {_names::*} to indices of {shop prices::*} in ascending order
+		send "The cheapest is %first element of {_names::*}%."
+
+== expression indexes of objects = Indices of a list
+-- Shows the names of all warps.
+command /warplist:
+	trigger:
+		send "&eWarps: &f%indices of {warp::*} ? "none yet"%"
+-- Goes through the names alone.
+command /checkwarps:
+	permission: my.warps
+	trigger:
+		loop indices of {warp::*}:
+			if world of {warp::%loop-value%} is not set:
+				send "&c%loop-value% is broken."
+-- Checks if a name exists in a list.
+command /warp-exists <text>:
+	trigger:
+		if indices of {warps::*} contains arg-1:
+			send "&aYes."
+		else:
+			send "&cNo. There are: %indices of {warps::*}%"
+
+== expression first element of objects = First or last of a list
+-- Who is next?
+command /next:
+	permission: my.queue
+	trigger:
+		set {_next} to first element of {-queue::*}
+		if {_next} is not set:
+			send "The queue is empty."
+			stop
+		remove {_next} from {-queue::*}
+		teleport {_next} to player
+-- The newest line of a list.
+command /lastwish:
+	trigger:
+		send "The last wish: %last element of {wishes::*}%"
+-- Takes the next one out of a line of people.
+command /next:
+	permission: my.queue
+	trigger:
+		set {_next} to first element of {queue::*}
+		if {_next} is not set:
+			send "Nobody is waiting."
+			stop
+		remove {_next} from {queue::*}
+		broadcast "&e%{_next}%, it is your turn!"
+
+== expression first number elements of objects = First or last few of a list
+-- Shows only the last three messages.
+command /history:
+	trigger:
+		loop last 3 elements of {messages::*}:
+			send "&7%loop-value%"
+-- The first ten who sign up can play.
+command /begin:
+	permission: my.game
+	trigger:
+		loop first 10 elements of {signed up::*}:
+			teleport loop-value to {arena}
+
+== expression random element of objects = Random element
+-- A surprise.
+command /surprise:
+	cooldown: 1 hour
+	trigger:
+		give player random element of diamond, 3 cookies, slime ball and saddle
+-- Somebody is it.
+command /tag:
+	permission: my.tag
+	trigger:
+		set {-it} to random element of all players
+		broadcast "&c%{-it}% is it. Run!"
+-- A tip that changes.
+every 15 minutes:
+	broadcast random element of "&7Tip: /home", "&7Tip: /shop" and "&7Tip: /vote"
+
+== expression random number of objects = Random ... of
+-- Teleports you to someone.
+command /tprandom:
+	trigger:
+		teleport player to random player of all players
+-- Whoever says "me" may be the lucky one.
+on chat:
+	if message is "me":
+		chance of 10%:
+			set {_other} to random player of all players
+			broadcast "&d%player% and %{_other}% win a cake!"
+			give player and {_other} cake
+-- Lightning for somebody.
+command /unlucky:
+	permission: my.fun
+	trigger:
+		set {_who} to random player out of all players
+		strike lightning effect at {_who}
+		broadcast "&eBad luck, %{_who}%!"
+
+== expression number random elements of objects = Several random elements
+-- Three different winners.
+command /raffle:
+	permission: my.raffle
+	trigger:
+		set {_winners::*} to 3 random elements of {tickets::*}
+		broadcast "&6The winners are %{_winners::*}%!"
+-- Two items out of five.
+command /mixedbag:
+	cooldown: 1 day
+	trigger:
+		loop 2 random elements of apple, bread, carrot, cookie and potato:
+			give loop-value to player
+-- A bonus chest with three different things.
+command /bonus-chest:
+	cooldown: 1 day
+	trigger:
+		give player 3 random elements of diamond, emerald, gold ingot, iron ingot and coal
+
+== expression number st element of objects = Element number ...
+-- Silver and bronze.
+command /podium:
+	trigger:
+		send "&f2nd: %2nd element of {winners::*}%"
+		send "&63rd: %3rd element of {winners::*}%"
+-- The number comes from the player.
+command /line <integer>:
+	trigger:
+		send "%element arg-1 of {lines::*} ? "There is no such line."%"
+-- One word out of a sentence.
+command /secondword <text>:
+	trigger:
+		set {_words::*} to arg-1 split at " "
+		send "%2nd element of {_words::*}%"
+
+== expression elements from number to number of objects = Part of a list
+-- Pages with ten lines each.
+command /log-page <integer=1>:
+	trigger:
+		set {_from} to (arg-1 - 1) * 10 + 1
+		loop elements from {_from} to {_from} + 9 of {events::*}:
+			send "&7%loop-value%"
+-- Everyone after the first three gets a small prize.
+command /thanks:
+	permission: my.thanks
+	trigger:
+		loop elements from 4 to 100 of {players of the day::*}:
+			give loop-value 1 emerald
+-- Leaves out the first word.
+command /shout-to <text>:
+	trigger:
+		set {_words::*} to arg-1 split at " "
+		set {_rest::*} to elements from 2 to 100 of {_words::*}
+		send "&e%join {_rest::*} with " "%" to player({_words::1})
+
+== expression sorted objects = Sorted
+-- Names by the alphabet.
+command /names:
+	trigger:
+		send "&7%join (sorted {names::*}) with ", "%"
+-- Smallest number first.
+command /order <numbers>:
+	trigger:
+		loop sorted arg-1:
+			send "%loop-value%"
+-- The highest number at the end.
+command /order <numbers>:
+	trigger:
+		send "%sorted arg-1%"
+
+== expression reversed objects = Reversed
+-- The newest first.
+command /newest:
+	trigger:
+		loop reversed {news::*}:
+			send "&e%loop-value%"
+-- A countdown without calculating.
+command /launch:
+	trigger:
+		loop reversed (integers from 1 to 5):
+			send title "&c%loop-value%" to player for 1 second
+			wait 1 second
+		push player upwards with speed 3
+-- Goes back the way that was saved with /remember-here, step by step.
+command /remember-here:
+	trigger:
+		add player's location to {path::%player%::*}
+
+command /way-back:
+	trigger:
+		loop reversed {path::%player%::*}:
+			teleport player to loop-value
+			wait 1 second
+
+== expression shuffled objects = Shuffled
+-- Everybody gets a turn, in an order nobody knows.
+command /turns:
+	trigger:
+		set {-turn::*} to shuffled all players
+		broadcast "&eThe order is: %{-turn::*}%"
+-- The list itself stays as it was.
+command /mixwords:
+	trigger:
+		set {_words::*} to "red", "green", "blue" and "gold"
+		send "Mixed: %shuffled {_words::*}%"
+		send "As before: %{_words::*}%"
+-- Answers of a quiz in another order for everyone.
+command /quizanswers:
+	trigger:
+		loop shuffled ("Paris", "Rome" and "Oslo"):
+			send "&7Maybe %loop-value%?"
+
+== expression unique objects = Without doubles
+-- Every name only once.
+command /visitors:
+	trigger:
+		set {_all::*} to unique {visits::*}
+		send "%size of {_all::*}% different people were here."
+-- Numbers that were called twice count once.
+command /bingo <numbers>:
+	trigger:
+		send "You called: %unique arg-1%"
+-- How many different words?
+command /different <text>:
+	trigger:
+		set {_words::*} to arg-1 split at " "
+		send "%size of unique {_words::*}% different words"
+
+== expression objects except objects = Except
+-- Everybody but the one who did it.
+command /sneeze:
+	trigger:
+		send "&a%player% sneezed." to all players except player
+		send "&7Bless you!"
+-- Numbers with a gap.
+command /missing:
+	trigger:
+		loop integers from 1 to 10 except 7:
+			send "%loop-value%"
+-- Colours without the ugly ones.
+command /wool:
+	trigger:
+		give player random element of (red wool, blue wool, brown wool and lime wool) except brown wool
+
+== expression any of objects = Any of
+-- One in the list must fit.
+command /isgood:
+	trigger:
+		if any of {friends::%player%::*} is online:
+			send "&aOne of your friends is here."
+		else:
+			send "&7You are alone today."
+-- Finds out if someone has a very high score.
+on load:
+	if any of {score::*} is greater than 1000:
+		broadcast "&6Somebody has more than 1000 points!"
+-- One friend online is enough.
+command /lonely:
+	trigger:
+		if any of {friends::%player%::*} is online:
+			send "&aA friend is here!"
+		else:
+			send "&7None of your friends is here."
+
+== expression random integer number to number = Random number
+-- A dice with as many sides as you like.
+command /throw <integer=6>:
+	trigger:
+		broadcast "&e%player% throws a %random integer between 1 and arg-1%."
+-- Somewhere in the wild.
+command /wild:
+	cooldown: 5 minutes
+	trigger:
+		set {_x} to random integer between -2000 and 2000
+		set {_z} to random integer between -2000 and 2000
+		teleport player to location above highest block at location({_x}, 0, {_z})
+-- Monsters are hard to foresee.
+on damage of player by zombie:
+	set damage to random number between 1 and 4
+
+== expression number random integers from number to number = Several random numbers
+-- Three dice at once.
+command /yahtzee:
+	trigger:
+		set {_dice::*} to 5 random integers between 1 and 6
+		send "&e%{_dice::*}%"
+		send "Together: %sum({_dice::*})%"
+-- A code for a lock.
+on server start:
+	set {code::*} to 4 random integers between 0 and 9
+	log "The code of today: %join {code::*} with ""%"
+-- Numbers for the lottery.
+command /lottery:
+	trigger:
+		set {_n::*} to 6 random integers between 1 and 49
+		send "&eYour numbers: %sorted {_n::*}%"
+
+== expression number degree = Degrees
+-- Turns the player around.
+command /turn:
+	trigger:
+		add 180 degrees to player's yaw
+-- Converts radians.
+command /radians <number>:
+	trigger:
+		set {_angle} to arg-1 radians
+		send "%arg-1% radians are %rounded {_angle}% degrees."
+-- Looks a bit further to the right each time.
+command /turn-right:
+	trigger:
+		set {_l} to player's location
+		add 45 degrees to yaw of {_l}
+		teleport player to {_l}
+
+== expression characters between text and text = Letters from ... to ...
+-- The alphabet.
+command /abc:
+	trigger:
+		send "%join characters from "a" to "z" with " "%"
+-- Names for the seats in a theatre.
+command /seats:
+	trigger:
+		loop characters from "A" to "D":
+			send "Row %loop-value%: seats %loop-value%1 to %loop-value%9"
+-- A new team letter for each player.
+command /team-letters:
+	trigger:
+		set {_letters::*} to characters from "A" to "D"
+		loop all players:
+			send "You are in team %random element of {_letters::*}%." to loop-player
+
+== expression numbers between number and number = Numbers from ... to ...
+-- A row of blocks, one for each number.
+command /row:
+	trigger:
+		loop integers from 1 to 10:
+			set block at player's location ~ vector(loop-value, 0, 0) to oak planks
+-- Fills the middle row of a menu.
+command /gifts:
+	trigger:
+		set {_menu} to chest inventory with 3 rows named "&8Gifts"
+		loop integers from 9 to 17:
+			set slot loop-value of {_menu} to red wool
+		open {_menu} to player
+-- Adds up all numbers from 1 to 100.
+command /addup:
+	trigger:
+		loop integers from 1 to 100:
+			add loop-value to {_all}
+		send "Together that is %{_all}%."
+
+== expression difference between object and object = Difference
+-- Who is higher?
+command /height-compare <player>:
+	trigger:
+		set {_d} to difference between player's y-coordinate and arg-1's y-coordinate
+		send "There are %rounded {_d}% blocks of height between you."
+-- How long something took.
+command /start-run:
+	trigger:
+		set {-run::%player%} to now
+
+command /stop-run:
+	trigger:
+		send "Your time: %difference between now and {-run::%player%}%"
+-- How big is the difference in levels?
+command /compare <player>:
+	trigger:
+		send "%difference between player's level and arg-1's level% levels apart"
+
+== expression number of numbers = Percent of
+-- A tax on each payment.
+command /payment <number>:
+	trigger:
+		set {_tax} to 5% of arg-1
+		send "You get %arg-1 - {_tax}%, the bank gets %{_tax}%."
+-- Half of the coins are lost.
+on death of player:
+	set {_lost} to 50% of {coins::%victim%}
+	remove {_lost} from {coins::%victim%}
+	send "&cYou lost %{_lost}% coins." to victim
+-- Chance of winning that grows.
+command /bet <integer>:
+	trigger:
+		set {_win} to 150% of arg-1
+		send "You can win %{_win}% coins."
+
+== expression numbers mod number = Modulo
+-- Every third block is another one.
+command /stripes:
+	trigger:
+		loop integers from 0 to 11:
+			set {_at} to player's location ~ vector(loop-value, -1, 0)
+			if loop-value mod 3 is 0:
+				set block at {_at} to red wool
+			else:
+				set block at {_at} to white wool
+-- Minutes and seconds out of seconds.
+command /seconds <integer>:
+	trigger:
+		set {_rest} to arg-1 mod 60
+		send "%floor(arg-1 / 60)% minutes and %{_rest}% seconds"
+-- Every tenth player gets a present.
+on first join:
+	add 1 to {newcomers}
+	if {newcomers} mod 10 is 0:
+		give player diamond
+
+== expression round down numbers = Rounded
+-- No more long numbers.
+command /myhealth:
+	trigger:
+		send "You have %rounded player's health% hearts."
+-- Always in favour of the shop.
+command /thirds <number>:
+	trigger:
+		send "Rounded up: %rounded up arg-1 / 3%"
+		send "Rounded down: %rounded down arg-1 / 3%"
+-- Coordinates of the block, not of the feet.
+command /block-numbers:
+	trigger:
+		send "%rounded down player's x-coordinate% / %rounded down player's z-coordinate%"
+
+== expression now = Now
+-- Shows the real date and time.
+command /clock:
+	trigger:
+		send "It is %now%."
+-- Remembers when something happened.
+on death of wither:
+	set {wither killed} to now
+
+command /lastwither:
+	trigger:
+		send "The last wither died %time since {wither killed}% ago."
+-- Measures how long something takes.
+on right click on lime wool:
+	set {-run::%player%} to now
+
+on right click on red wool:
+	if {-run::%player%} is set:
+		broadcast "&e%player% needed %time since {-run::%player%}%!"
+		delete {-run::%player%}
+
+== expression timespan ago = ... ago
+-- Forgets old things.
+every 10 minutes:
+	loop {reports::*}:
+		if loop-value < 7 days ago:
+			delete {reports::%loop-index%}
+-- Shows a date in the past.
+command /yesterday:
+	trigger:
+		send "24 hours ago it was %1 day ago%."
+-- Was somebody here this week?
+command /active <offline player>:
+	trigger:
+		if last login of arg-1 > 7 days ago:
+			send "&aYes, this week."
+		else:
+			send "&7Not for a while."
+
+== expression timespan later = ... from now
+-- A ticket that counts for a week.
+command /buypass:
+	trigger:
+		set {pass until::%player%} to 7 days from now
+		send "&aYour pass is good until %{pass until::%player%}%."
+-- Says when the next round starts.
+command /nextround:
+	trigger:
+		set {next round} to 30 minutes from now
+		broadcast "&eThe next round: %{next round} formatted as "HH:mm"%"
+-- Locks a chest for an hour.
+on right click on trapped chest:
+	if {-locked until} is in the future:
+		cancel event
+		send "&cOpen again in %time until {-locked until}%." to player
+	else:
+		set {-locked until} to 1 hour from now
+
+== expression time since dates = Time since
+-- How long have you been here?
+command /playtime:
+	trigger:
+		send "You are online for %time since last login of player%."
+-- Days without an accident.
+on explode of creeper:
+	if {last accident} is set:
+		broadcast "&c%time since {last accident}% without an accident. Not any more."
+	set {last accident} to now
+-- Who has been here longest without a break?
+command /session:
+	trigger:
+		loop all players:
+			send "%loop-player%: %time since {-joined::%loop-player%}%"
+
+on join:
+	set {-joined::%player%} to now
+
+== expression time until dates = Time until
+-- A countdown above the hotbar.
+every 1 second:
+	if {event starts} is in the future:
+		loop all players:
+			send action bar "&eStarts in %time until {event starts}%" to loop-player
+-- Christmas is coming.
+command /christmas:
+	trigger:
+		send "&cStill %time until date(2030, 12, 24)%."
+-- Counts down to the next restart.
+on server start:
+	set {-restart} to 6 hours from now
+
+command /restart-when:
+	trigger:
+		send "&7Restart in %time until {-restart}%"
+
+== expression dates formatted = Date as text
+-- The day without the time.
+command /today:
+	trigger:
+		send "Today is %now formatted as "dd.MM.yyyy"%."
+-- One file for each day.
+on quit:
+	set {_file} to now formatted as "yyyy-MM-dd"
+	log "%player% left at %now formatted as "HH:mm:ss"%" to file {_file}
+-- Only the hours and minutes.
+every 1 minute:
+	set tab list footer of all players to "&7%now formatted as "HH:mm"%"
+
+== expression unix timestamp of dates = Unix timestamp
+-- A number for other programs, such as bots.
+command /stamp:
+	trigger:
+		send "Seconds since 1970: %unix timestamp of now%"
+-- A number that is new every time.
+command /ticket:
+	trigger:
+		set {_number} to unix timestamp of now
+		give player paper named "&fTicket %{_number}%"
+
+== expression unix date of numbers = Date from a unix timestamp
+-- Makes the number readable again.
+command /readstamp <number>:
+	trigger:
+		send "That was %unix date of arg-1%."
+-- The biggest date old computers can count to.
+command /year2038:
+	trigger:
+		set {_end} to unix date of 2147483647
+		send "Old computers stop at %{_end}%."
+
+== expression ticks of timespans = Seconds, minutes, hours of a time span
+-- A price for each minute.
+command /rent <timespan>:
+	trigger:
+		set {_price} to minutes of arg-1 * 2
+		send "%arg-1% cost %{_price}% coins."
+-- Total hours, without days.
+command /hours-since:
+	trigger:
+		set {_time} to time since first login of player
+		send "You joined %rounded down hours of {_time}% hours ago."
+-- Seconds of a time as a plain number, for calculating.
+command /pricefor <timespan>:
+	trigger:
+		send "%seconds of arg-1 * 2% coins for %arg-1%"
+
+== expression number tick = Time from a number
+-- Waits as long as the player says.
+command /timer <integer>:
+	trigger:
+		wait arg-1 seconds
+		send "&eRing! %arg-1% seconds are over."
+-- Longer effects for higher levels.
+command /potion:
+	trigger:
+		set {_length} to player's level
+		apply speed to player for {_length} seconds
+-- The bigger the number, the longer the glow.
+command /glow <integer>:
+	trigger:
+		make player glow
+		wait arg-1 seconds
+		make player stop glowing
+
+== effect cancel event = Cancel the event
+-- Nobody fights at the spawn.
+on damage of player by player:
+	if victim is within 40 blocks of spawn:
+		cancel event
+		send "&cNo fights here!" to attacker
+-- Items stay in the hand.
+on drop:
+	if player's gamemode is creative:
+		cancel event
+-- Forbidden by one rule, allowed by another.
+on break of flower:
+	cancel event
+	if player has permission "my.gardener":
+		uncancel event
+
+== effect cancel drops = No drops
+-- Glass gives nothing, but a sound.
+on break of glass:
+	cancel drops
+	play sound "block.glass.break" at event-block
+-- Another item instead of the normal one.
+on break of iron ore:
+	cancel drops
+	drop 1 iron ingot at event-block
+-- Ice breaks into nothing in the Nether.
+on break of ice:
+	if player is in world "world_nether":
+		cancel drops
+		draw 20 cloud particles at event-block
+-- Zombies don't leave rotten flesh around.
+on death of zombie:
+	drop nothing
+-- Players in the arena lose nothing and leave nothing.
+on death of player:
+	if {-arena::*} contains victim:
+		clear drops of the victim
+		send "&7Your things are gone, but it was only a game." to victim
+-- Bosses give coins and not items.
+on death of wither:
+	cancel drops of victim
+	if attacker is a player:
+		add 500 to {coins::%attacker%}
+
+== effect keep inventory = Keep the inventory
+-- Nobody loses anything.
+on death of player:
+	keep inventory
+-- VIPs keep their experience as well.
+on death of player:
+	if victim has permission "my.vip":
+		keep inventory and experience
+		send "&6You are a VIP and keep everything." to victim
+-- Only players with few levels keep their things.
+on death of player:
+	if victim's level < 10:
+		keep inventory
+		send "&aBeginners lose nothing." to victim
+
+== effect hide join message = Hide a message
+-- Operators come and go in silence.
+on join:
+	if player is op:
+		hide join message
+on quit:
+	if player is op:
+		hide quit message
+-- No news about deaths.
+on death of player:
+	clear death message
+-- The first one on the server needs no message.
+on join:
+	if player count is 1:
+		hide the join message
+
+== expression index of slots = Index of a slot
+-- Which slot was clicked?
+on inventory click:
+	if name of event-inventory is "&8Numbers":
+		send "This is slot %index of event-slot%." to player
+-- The price stands in a list with the same numbers.
+on inventory click:
+	if name of event-inventory is "&8Market":
+		set {_price} to {market price::%index of event-slot%}
+		if {_price} is set:
+			send "That costs %{_price}% coins." to player
+-- Nobody can move the item in the last slot of the hotbar.
+on inventory click:
+	if index of event-slot is 8:
+		cancel event
+
+== expression objects transformed using = Changed list
+-- All prices with a discount.
+command /sale:
+	trigger:
+		set {_prices::*} to 10, 20 and 50
+		send "&aToday only: %{_prices::*} transformed using [input / 2]%"
+-- Names in big letters.
+command /shout:
+	trigger:
+		set {_names::*} to "amy", "bob" and "carl"
+		set {_loud::*} to {_names::*} transformed using [input in upper case]
+		send "%{_loud::*}%"
+
+== expression objects reduced with = One value out of a list
+-- Multiplies all numbers.
+command /multiply:
+	trigger:
+		set {_n::*} to 2, 3 and 4
+		send "Together that is %{_n::*} reduced with [reduced value * input]%"
+-- Puts words together.
+command /sentence:
+	trigger:
+		set {_words::*} to "I", "like" and "cake"
+		set {_text} to {_words::*} reduced with ["%reduced value% %input%"]
+		send {_text}
+
+== expression transform objects using value = Change every value of a list
+-- Everybody gets 10 coins more.
+command /payday:
+	permission: my.admin
+	trigger:
+		transform {coins::*} using input + 10
+		broadcast "&6Everybody got 10 coins!"
+-- Adds numbers to names.
+command /numbers:
+	trigger:
+		set {_team::*} to "Amy", "Bob" and "Carl"
+		transform {_team::*} using "%input index%. %input%"
+		send {_team::*}
+
+== expression filter objects to match = Keep only some values
+-- Only players with enough health can start.
+command /ready:
+	trigger:
+		set {_team::*} to all players
+		filter {_team::*} to match:
+			input's health > 5
+			input is not flying
+		send "&aReady: %{_team::*}%"
+-- Throws out empty accounts.
+command /clean-coins:
+	permission: my.admin
+	trigger:
+		filter {coins::*} to match:
+			input > 0
+		send "&7%size of {coins::*}% accounts are left."
+-- One of the lines is enough.
+command /special:
+	trigger:
+		set {_who::*} to all players
+		filter {_who::*} to match any:
+			input is op
+			input has permission "my.vip"
+		send "&6Special people: %{_who::*}%"
+
+== expression sort objects by value = Sort by something
+-- The nearest player first.
+command /nearest-players:
+	trigger:
+		set {_near::*} to all players
+		sort {_near::*} by distance between input and player
+		send "&7From near to far: %{_near::*}%"
+-- The longest name first.
+command /names:
+	trigger:
+		set {_names::*} to "Bo", "Alexandra" and "Tim"
+		sort {_names::*} in descending order by length of input
+		send {_names::*}
+
+== expression index of value objects in objects = Place of a value in a list
+-- Which place are you in the queue?
+command /place:
+	trigger:
+		set {_n} to index of the value player in {-waiting::*}
+		if {_n} is set:
+			send "&aYou are number %{_n}%."
+		else:
+			send "&cYou aren't waiting."
+-- All warps with the same place.
+command /whichwarp:
+	trigger:
+		set {warp owner::spawn} to "admin"
+		send "Your warps: %all indices of the value "admin" in {warp owner::*}%"
+
+== expression recursive size of objects = Size with all lists inside
+-- Counts the homes of everybody.
+command /allhomes:
+	trigger:
+		send "&7There are %recursive size of {homes::*}% homes on this server."
+-- The difference to the normal size.
+command /compare-size:
+	trigger:
+		set {_a::x} to 1
+		set {_a::y::one} to 2
+		set {_a::y::two} to 3
+		send "Normal: %size of {_a::*}%, with everything inside: %recursive size of {_a::*}%"
+
+== expression alphabetically sorted objects = Sorted by the alphabet
+-- A tidy list of warps.
+command /warplist:
+	trigger:
+		send "&bWarps: &f%alphabetically sorted indices of {warps::*}%"
+-- One line for each fruit.
+command /fruits:
+	trigger:
+		set {_f::*} to "pear", "apple" and "cherry"
+		loop alphabetically sorted {_f::*}:
+			send "- %loop-value%"
+
+== expression inverse of booleans = The opposite of true or false
+-- One command to switch something on and off.
+command /music:
+	trigger:
+		if {music::%player%} isn't set:
+			set {music::%player%} to false
+		set {music::%player%} to inverse of {music::%player%}
+		send "&dMusic: %{music::%player%}%"
+-- Flying on and off.
+command /togglefly:
+	permission: my.fly
+	trigger:
+		set {_on} to whether player can fly
+		set flight mode of player to opposite of {_on}
+
+== effect run function = Run a function by name
+-- Three games, one line.
+function game_race():
+	broadcast "&aThe race begins!"
+function game_fight():
+	broadcast "&cThe fight begins!"
+command /play <text>:
+	trigger:
+		run function "game_%arg-1%"
+-- With a value for the function.
+function reward(p: player):
+	give {_p} 5 diamonds
+command /reward-me:
+	trigger:
+		execute function "reward" with argument player
+
+== expression function text = Function by its name
+-- Says so if there is no such game.
+function start_race():
+	broadcast "&aGo!"
+command /start <text>:
+	trigger:
+		set {_f} to function "start_%arg-1%"
+		if {_f} isn't set:
+			send "&cI don't know the game %arg-1%."
+			stop
+		run {_f}
+-- Remembers what to do later.
+function fireworks():
+	launch firework at all players
+command /surprise:
+	trigger:
+		set {-surprise} to function "fireworks"
+		send "&7It is ready. Type /now!"
+command /now:
+	trigger:
+		if {-surprise} is set:
+			run {-surprise}
+
+== expression result of function = What a function found by name returns
+-- Different ways to count.
+function price_stone() :: number:
+	return 1
+function price_diamond() :: number:
+	return 100
+command /price <text>:
+	trigger:
+		set {_price} to result of function "price_%arg-1%"
+		if {_price} is set:
+			send "&aThat costs %{_price}% coins."
+		else:
+			send "&cThat isn't for sale."
+-- With a value.
+function double(n: number) :: number:
+	return {_n} * 2
+command /double <number>:
+	trigger:
+		send "%result of function "double" with argument arg-1%"
+
+== expression queue = Queue
+-- A line of people who wait for a game.
+command /queue:
+	trigger:
+		if {-line} isn't set:
+			set {-line} to a new queue
+		add player to {-line}
+		send "&aYou are in the line."
+-- Things that happen one after another.
+on load:
+	set {-news} to a queue of "Welcome!", "Vote for us!" and "Have fun!"
+every 5 minutes:
+	if {-news} isn't empty:
+		broadcast "&e%first element of {-news}%"
+
+== expression start of queue = Start or end of a queue
+-- Who waits longest plays next.
+command /next:
+	permission: my.admin
+	trigger:
+		set {_who} to start of {-line}
+		if {_who} is set:
+			teleport {_who} to {arena}
+		else:
+			send "&7Nobody is waiting."
+-- VIPs don't have to wait.
+command /vipqueue:
+	permission: my.vip
+	trigger:
+		set {-vip line} to a new queue
+		add player to start of {-vip line}
+		send "&6You are the first!"
+
+== expression dequeued queue = Everything in a queue
+-- Shows who waits, and nobody loses the place.
+command /line:
+	trigger:
+		set {_all::*} to dequeued {-line}
+		send "&7Waiting: %{_all::*}%"
+-- Tells all of them something.
+command /sorry:
+	permission: my.admin
+	trigger:
+		loop unrolled {-line}:
+			send "&eSorry, it takes a little longer." to loop-value
+
+== expression suggestions of objects = Suggestions for Tab
+-- The names of all warps.
+command /warpto <text>:
+	suggestions:
+		set suggestions of arg-1 to indices of {warps::*}
+	trigger:
+		teleport player to {warps::%arg-1%}
+-- The second list depends on the first word.
+command /buy <text> <text>:
+	suggestions:
+		set suggestions of arg-1 to "food" and "tools"
+		if arg-1 is "food":
+			set suggestions of arg-2 to "bread", "apple" and "cake"
+		else:
+			set suggestions of arg-2 to "pickaxe" and "axe"
+	trigger:
+		send "&aYou want %arg-2%."
+
+== effect reload skript texts = Load a script again
+-- A short command for people who write scripts.
+command /rl <text>:
+	permission: my.admin
+	trigger:
+		reload script arg-1
+		send "&aDone."
+-- Turns the event of the week on.
+command /event-on:
+	permission: my.admin
+	trigger:
+		enable script "event"
+		broadcast "&dThe event begins!"
+-- And off again.
+command /event-off:
+	permission: my.admin
+	trigger:
+		disable script file "event"
+		broadcast "&dThe event is over."
+
+== condition script is loaded = Is a script on?
+-- Uses another script only if it is there.
+command /shopinfo:
+	trigger:
+		if script "shop" is loaded:
+			send "&aThe shop is open. Type /shop!"
+		else:
+			send "&cThe shop is closed today."
+-- Warns when something is missing.
+on join:
+	if player is op:
+		if script "protection" isn't loaded:
+			send "&cCareful: the protection script is off!" to player
+
+== expression scripts = All scripts
+-- What runs here?
+command /scripts:
+	trigger:
+		send "&7Scripts: &f%all loaded scripts%"
+-- How many are there?
+on join:
+	if player is op:
+		send "&7%size of all scripts% scripts are on." to player

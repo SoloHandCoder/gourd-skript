@@ -39,51 +39,11 @@ pub fn send(to: &Value, text: &str) {
 }
 
 pub fn rows(t: &mut Table) {
-    t.group("Hidden players");
-    t.effect(&["hide %players% (from|for) %players%", "hide %players%"], "Others don't see a player any more, also not in the tab list. It ends when one of them leaves. Without `from` it is for everyone, also for those who join later.", "hide player from all players", |c| {
-        if c.pattern() == 1 {
-            c.players(0).iter().for_each(|p| p.hide());
-            return;
-        }
-        let from = c.players(1);
-        for v in c.vals(0) {
-            match v {
-                Value::Bar(b) => from.iter().for_each(|p| b.hide(*p)),
-                Value::Player(p) => from.iter().for_each(|x| p.hide_from(*x)),
-                _ => {}
-            }
-        }
-    });
-    t.effect(&["(reveal|unhide|show) %players% (to|for|from) %players%", "(reveal|unhide) %players%"], "Shows hidden players again.", "reveal player to all players", |c| {
-        if c.pattern() == 1 {
-            c.players(0).iter().for_each(|p| p.show());
-            return;
-        }
-        let to = c.players(1);
-        for v in c.vals(0) {
-            match v {
-                Value::Bar(b) => to.iter().for_each(|p| {
-                    b.show(*p);
-                }),
-                Value::Player(p) => to.iter().for_each(|x| p.show_to(*x)),
-                _ => {}
-            }
-        }
-    });
-    t.expression(&["[(all [[of] the]|the)] hidden players (of|for) %players%", "[(all [[of] the]|the)] players hidden (from|for|by) %players%"], PLAYER, Many::Many, "The players that someone can't see because of a script.", "reveal hidden players of player to player", |c| {
-        let who = c.players(0);
-        gourd_plugin::players().into_iter().filter(|p| who.iter().any(|w| w != p && !w.can_see(*p))).collect::<Vec<_>>()
-    });
-    t.condition(&["%players% {can} see %players%", "%players% {is} (visible|invisible:invisible) (to|for) %players%"], "Is a player shown to another, or hidden by a script? What stands between them doesn't matter, see `line of sight` for that.", "if player can see {boss}:\n    send \"There\"", |c| {
-        let (viewers, seen) = if c.pattern() == 0 { (0, 1) } else { (1, 0) };
-        let (viewers, seen, not) = (c.players(viewers), c.players(seen), c.tag("not") != c.tag("invisible"));
-        let ok = !viewers.is_empty() && !seen.is_empty() && viewers.iter().all(|v| seen.iter().all(|s| v.can_see(*s) != not));
-        ok != c.tag("not")
-    });
-
     chat(t);
     board(t);
     bars(t);
+    // after the bars: a variable can have a bar or a player
+    hiding(t);
     about(t);
     rights(t);
 }
@@ -319,6 +279,35 @@ fn board(t: &mut Table) {
         });
 }
 
+fn hiding(t: &mut Table) {
+    t.group("Hidden players");
+    t.effect(&["hide %players% (from|for) %players%", "hide %players%"], "Others don't see a player any more, also not in the tab list. It ends when one of them leaves. Without `from` it is for everyone, also for those who join later.", "hide player from all players", |c| {
+        if c.pattern() == 1 {
+            c.players(0).iter().for_each(|p| p.hide());
+            return;
+        }
+        let from = c.players(1);
+        c.players(0).iter().for_each(|p| from.iter().for_each(|x| p.hide_from(*x)));
+    });
+    t.effect(&["(reveal|unhide|show) %players% (to|for|from) %players%", "(reveal|unhide) %players%"], "Shows hidden players again.", "reveal player to all players", |c| {
+        if c.pattern() == 1 {
+            c.players(0).iter().for_each(|p| p.show());
+            return;
+        }
+        let to = c.players(1);
+        c.players(0).iter().for_each(|p| to.iter().for_each(|x| p.show_to(*x)));
+    });
+    t.expression(&["[(all [[of] the]|the)] hidden players (of|for) %players%", "[(all [[of] the]|the)] players hidden (from|for|by) %players%"], PLAYER, Many::Many, "The players that someone can't see because of a script.", "reveal hidden players of player to player", |c| {
+        let who = c.players(0);
+        gourd_plugin::players().into_iter().filter(|p| who.iter().any(|w| w != p && !w.can_see(*p))).collect::<Vec<_>>()
+    });
+    t.condition(&["%players% {can} see %players%", "%players% {is} (visible|invisible:invisible) (to|for) %players%"], "Is a player shown to another, or hidden by a script? What stands between them doesn't matter, see `line of sight` for that.", "if player can see {boss}:\n    send \"There\"", |c| {
+        let (viewers, seen) = if c.pattern() == 0 { (0, 1) } else { (1, 0) };
+        let (viewers, seen, not) = (c.players(viewers), c.players(seen), c.tag("not") != c.tag("invisible"));
+        let ok = !viewers.is_empty() && !seen.is_empty() && viewers.iter().all(|v| seen.iter().all(|s| v.can_see(*s) != not));
+        ok != c.tag("not")
+    });
+}
 fn bars(t: &mut Table) {
     t.group("Boss bars");
     t.effect(
@@ -341,9 +330,13 @@ fn bars(t: &mut Table) {
     t.effect(&["(add|show) [boss[ ]bar] %bossbars% to %players%", "(add|show) %players% to [the] [boss[ ]bar] %bossbars%"], "Shows a bar to players.", "show {-bar} to player", |c| {
         let (b, p) = if c.pattern() == 0 { (0, 1) } else { (1, 0) };
         let ps = c.players(p);
-        each_bar(c, b, |b| ps.iter().for_each(|p| {
-            b.show(*p);
-        }));
+        for v in c.vals(b) {
+            match v {
+                Value::Bar(b) => ps.iter().for_each(|p| _ = b.show(*p)),
+                Value::Player(x) => ps.iter().for_each(|p| x.show_to(*p)),
+                _ => {}
+            }
+        }
     });
     // a variable can have a bar or a player
     fn hide(c: &mut C) {
@@ -552,6 +545,8 @@ fn rights(t: &mut Table) {
         let why = c.say(1).unwrap_or_else(|| "Kicked from the server".into());
         c.players(0).iter().for_each(|p| p.kick(&why));
     });
+    // before `ban`, for which the address would be a name
+    t.effect(&["(IP(-| |)ban|ban IP[s] of) %players% [(by reason of|because [of]|on account of|due to|with reason) %-text%]"], "Bans the address of someone.", "ip-ban player", |c| c.players(0).into_iter().for_each(|p| run_command(format!("ban-ip {}", player_name(p)))));
     t.effect(
         &["ban %texts/players% [(by reason of|because [of]|on account of|due to|with reason) %-text%] [for %-timespan%]", "ban kick:and kick %texts/players% [(by reason of|because [of]|on account of|due to) %-text%] [for %-timespan%]"],
         "Bans someone by name. With a time the ban ends by itself.",
@@ -572,7 +567,6 @@ fn rights(t: &mut Table) {
             server::ban_until(&name, None);
         }
     });
-    t.effect(&["(IP(-| |)ban|ban IP[s] of) %players% [(by reason of|because [of]|on account of|due to|with reason) %-text%]"], "Bans the address of someone.", "ip-ban player", |c| c.players(0).into_iter().for_each(|p| run_command(format!("ban-ip {}", player_name(p)))));
     t.effect(&["add %players% to [the] white[ ]list", "remove:remove %players% from [the] white[ ]list"], "Changes who may join while the whitelist is on.", "add {_player} to whitelist", |c| {
         let word = if c.tag("remove") { "remove" } else { "add" };
         c.players(0).into_iter().for_each(|p| run_command(format!("whitelist {word} {}", player_name(p))));

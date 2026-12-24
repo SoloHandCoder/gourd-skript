@@ -46,6 +46,11 @@ fn worlds() -> [World; 3] {
 fn spawn(kind: &Value, l: Location) -> Option<Entity> {
     match kind {
         Value::Kind(k) if !names::is_group(k) && &**k != "player" => {
+            let k = match &**k {
+                "boat" => "oak_boat",
+                "chest_boat" => "oak_chest_boat",
+                k => k,
+            };
             let e = l.world.spawn(k, l.pos)?;
             if l.yaw != 0.0 || l.pitch != 0.0 {
                 e.teleport(l);
@@ -54,6 +59,39 @@ fn spawn(kind: &Value, l: Location) -> Option<Entity> {
         }
         _ => None,
     }
+}
+/// What can be said about a mob with yes or no.
+fn states(t: &mut Table) {
+    let mut check = |patterns, doc, example, f: fn(Entity) -> bool| {
+        t.check(patterns, doc, example, move |v, c| v.entity().is_some_and(f) != c.tag("other"));
+    };
+    check(&["%entities% {is} (burning|ignited|on fire)"], "Is it on fire?", "if player is burning:\n    extinguish player", |e| e.is_on_fire());
+    check(&["%entities% {is} (invisible|other:visible)"], "By a potion or a script. Whether a player is hidden from another asks `can see`.", "if target entity is invisible:\n    send \"I can feel something here\"", |e| e.is_invisible());
+    check(&["%entities% {is} glowing"], "Does it have a shining outline?", "if target entity is glowing:\n    send \"Found it!\"", |e| e.is_glowing());
+    check(&["%entities% {is} silent"], "Was it told to make no sounds?", "if target entity is silent:\n    unsilence target entity", |e| e.is_silent());
+    check(&["%entities% {has} gravity"], "Does it fall? See `disable gravity`.", "if target entity doesn't have gravity:\n    enable gravity of target entity", |e| e.has_gravity());
+    check(&["%entities% {is} (a (baby|child)|other:an adult)"], "Is an animal, a villager or a zombie young?", "if target entity is a baby:\n    send \"How cute\"", |e| e.is_baby());
+    check(&["%entities% {is} (tamed|domesticated|other:untamed)"], "Does an animal belong to someone?", "if target entity is tamed:\n    send \"Somebody's pet\"", |e| e.is_tamed());
+    check(&["%entities% {is} sitting"], "Was a pet told to sit?", "if target entity is sitting:\n    send \"Good dog\"", |e| e.is_sitting());
+    check(&["%entities% {is} (sleeping|asleep)"], "Is a player in a bed?", "if player is sleeping:\n    send action bar \"Good night\"", |e| e.is_sleeping());
+    check(&["%entities% {is} gliding"], "Does a player fly with an elytra?", "if player is gliding:\n    push player up with speed 1", |e| e.is_gliding());
+    check(&["%entities% {is} swimming"], "Does a player swim? Standing in water is `is in water`.", "if player is swimming:\n    send action bar \"Splash\"", |e| e.is_swimming());
+    t.effect(&["make %entities% [(a|an)] (baby|child|old:(adult|grown up))"], "Makes animals, villagers and zombies young or old.", "make last spawned entity a baby", |c| {
+        let baby = !c.tag("old");
+        c.entities(0).iter().filter(|e| !e.is_player()).for_each(|e| e.set_baby(baby));
+    });
+    t.effect(&["(tame|domesticate) %entities% [(for|to) %-player%]", "(untame|undomesticate) %entities%"], "Makes animals the pets of someone, or wild again. Without a name it is for the player of the event.", "tame last spawned entity for player", |c| {
+        let owner = c.one(1).and_then(|v| v.entity()).and_then(|e| e.as_player()).or_else(|| c.ev_player());
+        for e in c.entities(0) {
+            if c.pattern() == 1 { e.untame() } else if let Some(p) = owner { e.tame(p) }
+        }
+    });
+    t.property("(owner|tamer)", "entities", PLAYER, "Whom a pet belongs to; it can be someone who is offline.", "if owner of target entity is player:\n    send \"That's your dog\"", |v, _| v.entity().and_then(|e| e.owner()).and_then(|id| crate::value::player_from_uuid(&id)))
+        .settable(PLAYER, |v, new, _| match (v.entity(), new) {
+            (Some(e), Some(Value::Player(p))) => e.tame(*p),
+            (Some(e), None) => e.untame(),
+            _ => {}
+        });
 }
 pub fn direction_to(from: Pos, to: Pos) -> Pos {
     let d = to - from;
@@ -294,7 +332,8 @@ pub fn rows(t: &mut Table) {
         "if player's tool is a diamond sword:\n    send \"Nice sword\"",
         |c| {
             let slot = wear_slot(c);
-            c.entities(0).into_iter().filter_map(|e| equipment(e, slot)).collect::<Vec<_>>()
+            // `item of event-entity` is also what lies there
+            c.entities(0).into_iter().filter_map(|e| e.dropped_item().map(Value::from).or_else(|| equipment(e, slot))).collect::<Vec<_>>()
         },
     );
     t.property("type", "entities", KIND, "What kind of mob something is.", "send \"%type of target entity%\"", |v, _| v.entity().map(|e| Value::Kind(e.kind().as_str().into())));
@@ -325,18 +364,29 @@ pub fn rows(t: &mut Table) {
         let all = if kinds.iter().any(|k| matches!(k, Value::Kind(k) if &**k == "player")) { players().into_iter().filter(|p| p.world() == l.world).map(Value::from).collect() } else { near(l, 128.0) };
         all.into_iter().filter(|v| fits(v, &kinds) && equal(v, &from) != Some(true)).filter_map(|v| Some((v.location()?.pos.distance(l.pos), v))).min_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1)
     });
-    t.expression(&["[the] target[ed] [%-*entitytype%] [entity] [of %entities%]", "%entities%'[s] target[ed] [%-*entitytype%] [entity]"], ENTITY, Many::As(1), "The mob or player someone looks at.", "damage player's target by 1 heart", |c| {
+    t.expression(&["[the] target[ed] [%-*entitytype%] [entity] [of %entities%]", "%entities%'[s] target[ed] [%-*entitytype%] [entity]"], ENTITY, Many::As(1), "The mob or player that a player looks at, or that a mob attacks. For mobs it can be changed.", "damage player's target by 1 heart", |c| {
         let (kind, who) = if c.pattern() == 0 { (0, 1) } else { (1, 0) };
         let kinds = c.vals(kind);
-        c.players(who).into_iter().filter_map(|p| p.target_entity(100.0)).map(Value::from).filter(|v| kinds.is_empty() || fits(v, &kinds)).collect::<Vec<_>>()
+        let seen = |e: Entity| e.as_player().map_or_else(|| e.target(), |p| p.target_entity(100.0));
+        c.entities(who).into_iter().filter_map(seen).map(Value::from).filter(|v| kinds.is_empty() || fits(v, &kinds)).collect::<Vec<_>>()
+    })
+    .changed(ENTITY, |c, mode, new| {
+        let to = if mode == crate::syntax::Mode::Set { new.first().and_then(Value::entity) } else { None };
+        c.entities(if c.pattern() == 0 { 1 } else { 0 }).into_iter().filter(|e| !e.is_player()).for_each(|e| e.set_target(to));
     });
+    t.expression(&["[a] random %*entitytype% [out] of %entities%"], ENTITY, Many::One, "One of the mobs of a kind by chance.", "kill random zombie of all mobs", |c| {
+        let kinds = c.vals(0);
+        let mut all: Vec<Value> = c.vals(1).into_iter().filter(|v| fits(v, &kinds)).collect();
+        if all.is_empty() { None } else { Some(all.swap_remove(crate::host::random(0, all.len() as i64 - 1) as usize)) }
+    });
+    states(t);
     t.check(&["%entities% {is} (alive|dead:dead)"], "Does it live?", "if {boss} is alive:\n    broadcast \"The boss is still there\"", |v, c| {
         let alive = v.entity().is_some_and(|e| e.exists() && e.as_player().map_or_else(|| e.health() > 0.0, |p| !p.is_dead()));
         alive != c.tag("dead")
     });
     t.check(&["%entities% {is} [still] (valid|there)"], "Is it still in the world?", "if {boss} is valid:\n    kill {boss}", |v, _| v.entity().is_some_and(|e| e.exists()));
     t.check(&["%entities% {is} on [the] ground"], "Does it stand on something?", "if player is on ground:\n    push player up with speed 1", |v, _| v.entity().is_some_and(|e| e.on_ground()));
-    t.check(&["%entities% {is} (in|within|swimming in) (water|lava:lava)", "%entities% {is} (swimming|wet)"], "Is it in water or lava?", "if player is in water:\n    send \"Splash\"", |v, c| {
+    t.check(&["%entities% {is} (in|within|swimming in) (water|lava:lava)", "%entities% {is} wet"], "Is it in water or lava?", "if player is in water:\n    send \"Splash\"", |v, c| {
         let Some(l) = v.location() else { return false };
         let b = l.world.block(l.pos.block());
         if c.tag("lava") { b.name() == "lava" } else { b.name() == "water" || b.property("waterlogged") == Some("true") }

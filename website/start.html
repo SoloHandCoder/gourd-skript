@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Getting started with Gourd Skript</title>
+<meta name="description" content="Your first script for a Gourd server, and how patterns, variables and commands work.">
+<meta name="color-scheme" content="light dark">
+<script>try { document.querySelector('meta[name="color-scheme"]').content = localStorage.getItem('color-scheme') ?? 'light dark' } catch {}</script>
+<link rel="icon" href="gourd.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="top">
+	<a class="brand" href="index.html"><img src="gourd.svg" alt="" width="34" height="34">Gourd Skript</a>
+	<nav aria-label="Pages">
+		<a href="index.html">Syntax</a>
+		<a href="start.html" aria-current="page">Getting started</a>
+	</nav>
+	<button class="theme" type="button"><span class="to-light">Light</span><span class="to-dark">Dark</span><span class="hidden"> colours</span></button>
+</header>
+<div class="page">
+	<aside aria-label="On this page">
+		<h2>On this page</h2>
+		<ul class="groups">
+			<li><a href="#first">Your first script</a></li>
+			<li><a href="#lines">How lines belong together</a></li>
+			<li><a href="#patterns">How to read a pattern</a></li>
+			<li><a href="#variables">Variables</a></li>
+			<li><a href="#commands">Commands</a></li>
+			<li><a href="#mistakes">When something is wrong</a></li>
+		</ul>
+	</aside>
+	<main id="main" tabindex="-1" class="text">
+		<h1>Getting started</h1>
+		<p>A script says what should happen on your server, in plain English. You need a Gourd server with the plugin, and a text editor.</p>
+
+		<h2 id="first">Your first script</h2>
+		<p>Make a text file <code>plugins/skript/hello.sk</code> and put this into it. Move the lines to the right with the Tab key.</p>
+		<pre class="sk">on join:
+	send "&amp;aWelcome, %player%!" to player
+	give player 3 cookies</pre>
+		<p>Type <code>/skript reload hello</code> in the game and join again. You get a message and three cookies.</p>
+		<p><code>on join:</code> is an <a href="index.html#event-join">event</a>: it says when. The lines below it are effects: they say what. <code>&amp;a</code> makes the text green, and <code>%player%</code> turns into the name of the player.</p>
+
+		<h2 id="lines">How lines belong together</h2>
+		<p>A line that ends with a colon has more lines below it, one Tab further to the right. They only run when that line says so. Everything after a <code>#</code> is a note for yourself.</p>
+		<pre class="sk"># Two different answers
+on break of diamond ore:
+	if player's level is greater than 10:
+		broadcast "%player% found diamonds!"
+	else:
+		send "You need level 11 to be famous." to player</pre>
+		<p>There are more such lines: <a href="index.html#section-loop-objects">loops</a> repeat something for each player, item or number, and <code>wait 5 seconds</code> goes on later.</p>
+
+		<h2 id="patterns">How to read a pattern</h2>
+		<p>Each entry in the list shows its pattern: all the ways in which you can write it. This one sends a message:</p>
+		<pre class="pattern">(message|send) %objects% [to %players%]</pre>
+		<dl class="legend">
+			<dt><code class="pattern">[ ]</code></dt><dd>can be left out</dd>
+			<dt><code class="pattern">(a|b)</code></dt><dd>write one of them</dd>
+			<dt><code class="pattern">[a|b]</code></dt><dd>one of them, or nothing</dd>
+			<dt><code class="pattern">%number%</code></dt><dd>put a value of this type here, without the percent signs. Click it in the list to see how the type is written</dd>
+			<dt><code class="pattern">%players%</code></dt><dd>the same, but it can be several: <code>player and attacker</code></dd>
+			<dt><code class="pattern">%item/block%</code></dt><dd>a value of one of these types</dd>
+			<dt><code class="pattern">is</code></dt><dd>also stands for <code>are</code>, and for <code>isn't</code>, <code>is not</code> or <code>aren't</code> if you mean the opposite. The same goes for <code>has</code> and <code>can</code></dd>
+		</dl>
+		<p>So all of these are right:</p>
+		<pre class="sk">command /patterns:
+	trigger:
+		send "Hello"
+		send "Hello" to player
+		message "Hello" and "How are you?" to all players</pre>
+
+		<h2 id="variables">Variables</h2>
+		<p>A variable keeps a value under a name in curly brackets. The first sign in the brackets says how long it stays.</p>
+		<dl class="legend wide">
+			<dt><code class="sk">{x}</code></dt><dd>Every script knows it, and it is still there after a restart.</dd>
+			<dt><code class="sk">{_x}</code></dt><dd>Only this event or command knows it. It is gone at the end. Use it for everything that you need only for a moment.</dd>
+			<dt><code class="sk">{-x}</code></dt><dd>Every script knows it, but it is gone when the server stops.</dd>
+			<dt><code class="sk">{x::*}</code></dt><dd>A list: all values such as <code class="sk">{x::1}</code> or <code class="sk">{x::home}</code> together.</dd>
+		</dl>
+		<p>With <code>%player%</code> in the name, everybody has their own value:</p>
+		<pre class="sk">on death of player:
+	add 1 to {deaths::%victim%}
+	set {_count} to {deaths::%victim%}
+	send "You have died %{_count}% times." to victim</pre>
+		<p>A variable without a value isn't 0, it is nothing. Give it one with <code class="sk">{coins} ? 0</code>, which means: the coins, or else 0. More about this is under <a href="index.html#expression-name">Variables</a> in the list.</p>
+
+		<p>Many examples use a place such as <code class="sk">{arena}</code>. With this command you can save such places: stand there and type <code>/saveplace arena</code>.</p>
+		<pre class="sk">command /saveplace &lt;text&gt;:
+	permission: my.places
+	trigger:
+		set {%arg-1%} to player's location
+		send "&amp;aSaved as %arg-1%."</pre>
+
+		<h2 id="commands">Commands</h2>
+		<p>Your own command needs a name and a <code>trigger:</code>. What people type behind the name are arguments, with their type in <code>&lt; &gt;</code>.</p>
+		<pre class="sk">command /reward &lt;player&gt; [&lt;integer=1&gt;]:
+	description: Gives diamonds to somebody
+	permission: my.reward
+	cooldown: 10 seconds
+	trigger:
+		give arg-1 arg-2 of diamond
+		send "&amp;bA present from %player%!" to arg-1</pre>
+		<ul>
+			<li><code>arg-1</code> and <code>arg-2</code> are what was typed, in this order.</li>
+			<li>An argument in <code>[ ]</code> can be left out. The value after <code>=</code> is used then.</li>
+			<li>With a <code>permission:</code>, only operators and players who have it can use the command.</li>
+			<li>All lines that a command can have are at <a href="index.html#structure-command">Command</a>.</li>
+		</ul>
+
+		<h2 id="mistakes">When something is wrong</h2>
+		<p>After <code>/skript reload</code> you are told the file, the line and often what you may have meant. Everything else in the file still works. If something runs but does the wrong thing, put a line such as <code>broadcast "here: %{_count}%"</code> in between and look at the value.</p>
+		<p>Now look at <a href="index.html">everything you can write</a>.</p>
+	</main>
+</div>
+<footer class="bottom">Skript for Gourd is free software under the MIT license. Not made or approved by Mojang or SkriptLang.</footer>
+<script src="site.js"></script>
+</body>
+</html>

@@ -45,6 +45,7 @@ pub fn rows(t: &mut Table) {
             })
     });
     t.event(&["[player] respawn[ing]"], Source::Respawn, "player:player, respawn location|respawn point|location:location=", "Someone presses the respawn button.", "on respawn:\n    set respawn location to {spawn}");
+    t.event(&["(step[ping] on|tripping) [a] (pressure plate|button|trip[wire])", "[a] (pressure plate|trip[wire]) (step|press|trip)[ping|ing]"], Source::StepOn, "entity:entity, player:player, block:block", "Someone or a mob steps on a pressure plate or tripwire.", "on stepping on a pressure plate:\n    send \"Click\" to player").cancellable();
     t.event(
         &["(walk[ing]|step[ping]) (on|over) %items%"],
         Source::Move,
@@ -109,7 +110,7 @@ pub fn rows(t: &mut Table) {
             "[(right:right|left:left)[(-| )]][mouse[(-| )]]click[ing] (with|using|holding) %items% on %entitytypes/items%",
         ],
         Source::Click,
-        "player:player, block|clicked block|target block:block, entity|clicked entity|target entity:entity, item|player's tool:item, click type:click type",
+        "player:player, block|clicked block|target block:block, entity|clicked entity|target entity:entity, item:item, click type:click type",
         "Someone clicks on a block, a mob or into the air. A left click on a mob is an attack, see `on damage`.",
         "on right click with stick:\n    if player's tool is named \"&dMagic wand\":\n        strike lightning at player's target block",
     )
@@ -153,7 +154,6 @@ pub fn rows(t: &mut Table) {
     t.event(&["bucket fill[ing]", "[player] fill[ing] [a] bucket", "bucket empty[ing]", "[player] empty[ing] [a] bucket"], Source::Bucket, "player:player, block:block, item|bucket:item, fill:boolean", "Someone takes up water, lava and so on, or pours it out.", "on bucket empty:\n    if event-item is lava bucket:\n        cancel event").cancellable().filter(|c| c.ev("fill").is_some() == (c.pattern() < 2));
     t.event(&["(item spawn[ing]|spawn[ing] of item) [[of] %-items%]"], Source::ItemSpawn, "entity|dropped item:entity, item:item", "An item comes to lie on the ground.", "on item spawn of rotten flesh:\n    cancel event").cancellable().filter(|c| c.fits(0, "item"));
     t.event(&["[player] (fish[ing]|fish[ing] catch|fish caught) [[of] %-items%]"], Source::Fish, "player:player, item|caught item|fish:item", "Someone catches something with a fishing rod.", "on fishing:\n    send \"A %event-item%!\" to player").cancellable().filter(|c| c.fits(0, "item"));
-    t.event(&["(step[ping] on|tripping) [a] (pressure plate|button|trip[wire])", "[a] (pressure plate|trip[wire]) (step|press|trip)[ping|ing]"], Source::StepOn, "entity:entity, player:player, block:block", "Someone or a mob steps on a pressure plate or tripwire.", "on stepping on a pressure plate:\n    send \"Click\" to player").cancellable();
     t.event(&["[block] (burn[ing])  [[of] %-items%]"], Source::BlockBurn, "block:block", "Fire destroys a block.", "on burn of oak log:\n    cancel event").cancellable().filter(|c| c.fits(0, "block"));
     t.event(&["[block] ignit(e|ion|ing)"], Source::Ignite, "block:block, player:player", "Fire begins somewhere; `block` is where the fire will be.", "on ignition:\n    cancel event").cancellable();
     t.event(&["(grow[th]|growing) [of %-items%]"], Source::Grow, "block:block", "A plant or tree grows. The block is still as it was before.", "on grow of wheat:\n    chance of 50%:\n        cancel event").cancellable().filter(|c| c.fits(0, "block"));
@@ -196,7 +196,7 @@ pub fn rows(t: &mut Table) {
     t.event(&["(server|skript) (stop|unload|disabl)(e|ing|ping|)"], Source::ServerStop, "", "The server stops.", "on server stop:\n    log \"Good night\"");
     t.event(&["every [real] %timespan% [in [world[s]] %-worlds%]"], Source::Every, "world:world", "Again and again.", "every 5 minutes:\n    broadcast \"&eDon't forget to vote!\"");
     t.event(&["at %time% real:(in real time|real time|(of|on) [the] server clock)", "at %time% [in [world[s]] %-worlds%]"], Source::At, "world:world", "At a time of day in the game, or in real life with `real time`.", "at 18:00:\n    broadcast \"The sun goes down\"");
-    t.event(&["weather change [to %-weathertypes%]"], Source::Weather, "weather|new weather:weather type, world:world", "The weather changes.", "on weather change to rain:\n    broadcast \"It rains\"").cancellable().filter(|c| c.fits(0, "weather"));
+    t.event(&["weather change [to %-weathertypes%]"], Source::Weather, "new weather:weather type, world:world", "The weather changes.", "on weather change to rain:\n    broadcast \"It rains\"").cancellable().filter(|c| c.fits(0, "new weather"));
 
     // not for the guide: what commands and functions know
     t.group("");

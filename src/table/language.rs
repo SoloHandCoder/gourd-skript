@@ -49,7 +49,6 @@ pub fn sections(t: &mut Table) {
     t.note(&["{-name}"], "Global, but only in memory: it is gone when the server stops.", "set {-game running} to true");
     t.note(&["{name::%player%}"], "Names can contain expressions. A player in a name is saved with the unique id, so it still works after a name change.", "set {money::%player%} to 100");
     t.note(&["{list::*}"], "A list. Every value has an index: `{list::1}`, `{list::bob}`. Lists can be in lists: `{homes::%player%::*}`.", "add player to {members::*}");
-    t.control(&["set %objects% to %objects%"], "Changes a variable or something else that can be changed.", "set {money::%player%} to 100", Effect::Change(Mode::Set, 0, Some(1)));
     t.control(&["(add|give) %objects% to %objects%"], "Adds to a number, puts something at the end of a list, or gives items.", "add 5 to {points::%player%}", Effect::Change(Mode::Add, 1, Some(0)));
     t.control(&["increase %objects% by %objects%"], "Adds to a number.", "increase {points} by 5", Effect::Change(Mode::Add, 0, Some(1)));
     t.control(&["(give|award) %players% %objects%"], "Gives items or experience points.", "give player 5 diamonds", Effect::Change(Mode::Add, 0, Some(1)));
@@ -88,9 +87,6 @@ pub fn order(a: &Value, b: &Value) -> Ordering {
         (Value::Text(a), Value::Text(b)) => crate::vars::natural(&a.to_lowercase(), &b.to_lowercase()),
         _ => compare(a, b).unwrap_or_else(|| crate::vars::natural(&a.show(), &b.show())),
     }
-}
-fn at(list: Vals, n: i64) -> Option<Value> {
-    if n < 1 { None } else { list.into_iter().nth(n as usize - 1) }
 }
 fn nums(v: &Vals) -> Vec<f64> {
     v.iter().filter_map(Value::num).collect()
@@ -150,6 +146,13 @@ pub fn rows(t: &mut Table) {
         c.run.change_to(Mode::Set, &e, v, true);
         Some(())
     });
+    // before `amount of %objects%`, which would count the slots
+    t.group("Inventories and menus");
+    t.expression(&["[the] (amount|number|count) of %items% (in|of) %inventory/player%"], NUM, Many::One, "How many of an item someone has.", "if amount of diamonds in player's inventory >= 10:\n    send \"Rich\"", |c| {
+        let i = c.inventory(1)?;
+        Some(c.items(0).iter().map(|w| count(&i, w)).sum::<i32>())
+    });
+    t.group("Lists");
     t.expression(&["[the] (amount|number|size) of %objects%", "%objects%'[s] (amount|size)"], NUM, Many::One, "How many values there are.", "send \"%size of {members::*}% members\"", |c| {
         // of one item it is how many are in the stack
         let v = c.vals(0);
@@ -195,11 +198,21 @@ pub fn rows(t: &mut Table) {
         taken(c, 0, |n| some_places(n, 1))
     })
     .like(0);
-    t.expression(&["[a] random %*object% [out] of %objects%"], ANY, Many::One, "One of the values by chance.", "teleport player to random player of all players", |c| {
-        let v = c.vals(1);
-        if v.is_empty() { None } else { at(v.clone(), host::random(1, v.len() as i64)) }
-    })
-    .like(1);
+    use crate::types;
+    const KINDS: [(&str, Ty); 10] = [
+        ("num", types::NUM), ("text", types::TEXT), ("color", types::COLOR), ("place", types::LOC), ("item", types::ITEM), ("block", types::BLOCK), ("player", types::PLAYER),
+        ("entity", types::ENTITY), ("world", types::WORLD), ("time", types::SPAN),
+    ];
+    t.expression(
+        &["[a] random (num:(number|integer)|text:(text|string)|color:colo[u]r|place:(location|place)|item:(item|item type)|block:block|player:player|entity:(entity|mob)|world:world|time:time[ ]span) [out] of %objects%"],
+        ANY, Many::One, "One of the values of this type by chance.", "set {_color} to random color of red, green and blue",
+        |c| {
+            let ty = KINDS.iter().find(|k| c.tag(k.0)).map_or(ANY, |k| k.1);
+            let mut all: Vec<Value> = c.vals(0).into_iter().filter(|v| v.ty().fits(ty)).collect();
+            if all.is_empty() { None } else { Some(all.swap_remove(host::random(0, all.len() as i64 - 1) as usize)) }
+        },
+    )
+    .like(0);
     t.expression(&["%number% random elements [out] (of|in) %objects%"], ANY, Many::Many, "Some different values by chance.", "set {_winners::*} to 3 random elements of all players", |c| {
         let n = c.int(0).unwrap_or(0).max(0) as usize;
         taken(c, 1, |len| some_places(len, n))
@@ -507,6 +520,8 @@ fn compares(c: &mut C, is: Is) -> bool {
 /// Rows that fit almost everything and so are tried last.
 pub fn last(t: &mut Table) {
     t.group("Variables");
+    // `set blocks between ... to stone` in one go is faster than block by block
+    t.control(&["set %objects% to %objects%"], "Changes a variable or something else that can be changed.", "set {money::%player%} to 100", Effect::Change(Mode::Set, 0, Some(1)));
     t.control(&["(delete|clear) %objects%"], "Deletes a variable, a list, a mob or a block, or empties an inventory.", "delete {homes::%player%::*}", Effect::Change(Mode::Delete, 0, None));
     t.group("If, loops and waiting");
     t.control(&["<.+> if <.+>"], "Does something only if a condition is true.", "give player diamond if player is op", Effect::DoIf);

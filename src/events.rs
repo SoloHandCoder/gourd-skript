@@ -164,7 +164,7 @@ pub fn wire(attackers: bool) {
         Dismount DismountEvent |e| Shot::new().with("player", e.entity.as_player()).with("entity", e.entity).with("vehicle", e.vehicle);
         SwapHands SwapHandsEvent |e| Shot::new().with("player", e.player).with("item", e.hand.clone()).with("off hand item", e.off_hand.clone());
         GameMode GamemodeChangeEvent |e| Shot::new().with("player", e.player).with("gamemode", e.gamemode).with("past gamemode", e.player.gamemode());
-        Weather WeatherChangeEvent |e| Shot::new().with("weather", Value::Word(types::WEATHER, e.weather.as_str().into())).with("world", overworld());
+        Weather WeatherChangeEvent |e| Shot::new().with("new weather", Value::Word(types::WEATHER, e.weather.as_str().into())).with("world", overworld());
         Lightning LightningStrikeEvent |e| Shot::new().with("location", e.location);
         EnterBed EnterBedEvent |e| Shot::new().with("player", e.player).with("block", block(&e.block));
         Shoot ShootEvent |e| Shot::new().with("projectile", e.projectile).with("shooter", e.shooter);

@@ -17,7 +17,13 @@ thread_local! {
     static LISTS: RefCell<HashMap<&'static str, Names>> = RefCell::default();
 }
 #[cfg(not(test))]
-use gourd_plugin::{tag_contents, tags};
+fn tags(k: NameKind) -> Vec<String> {
+    gourd_plugin::registry(&format!("tag/{}", names::registry_of(k)))
+}
+#[cfg(not(test))]
+fn tag_contents(k: NameKind, name: &str) -> Vec<String> {
+    gourd_plugin::tag(names::registry_of(k), name)
+}
 #[cfg(test)]
 fn tags(k: NameKind) -> Vec<String> {
     gourd_data::TAGS.get(names::registry_of(k)).map_or(vec![], |t| t.keys().map(|n| n.to_string()).collect())

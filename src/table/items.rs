@@ -363,17 +363,13 @@ pub fn rows(t: &mut Table) {
         Some(Value::Slot(i, n))
     });
     t.expression(&["[the] (current|open|top) inventory [of %players%]", "%players%'[s] (current|open|top) inventory"], INV, Many::As(0), "The menu or chest a player looks at.", "if player's current inventory is {-shop}:\n    close player's inventory", |c| c.players(0).into_iter().filter_map(|p| menus::current(p).map(Inv::Menu).or_else(|| p.opened_container().map(Inv::World)).map(Value::Inv)).collect::<Vec<_>>());
-    t.expression(&["[all [[of] the]] %*items% ([with]in|contained in) [[the] inventor(y|ies)] %inventories%"], SLOT, Many::Many, "The slots that have some kind of item.", "loop all diamonds in player's inventory:\n    set loop-slot to dirt", |c| {
+    t.expression(&["[all [[of] the]] %*itemtypes% ([with]in|contained in) [[the] inventor(y|ies)] %inventories%"], SLOT, Many::Many, "The slots that have some kind of item.", "loop all diamonds in player's inventory:\n    set loop-slot to dirt", |c| {
         let what = c.items(0);
         let inv: Vec<Inv> = c.vals(1).iter().filter_map(|v| if let Value::Inv(i) = v { Some(i.clone()) } else { None }).collect();
         inv.iter().flat_map(|i| i.filled().into_iter().filter(|(_, x)| what.iter().any(|w| w.matches(x))).map(|(n, _)| Value::Slot(i.clone(), n)).collect::<Vec<_>>()).collect::<Vec<_>>()
     });
     t.expression(&["[all [[of] the]] items ([with]in|of|contained in) [[the] inventor(y|ies)] %inventories%"], SLOT, Many::Many, "Every filled slot.", "loop items in player's inventory:\n    send \"%loop-value%\"", |c| {
         c.vals(0).iter().filter_map(|v| if let Value::Inv(i) = v { Some(i.clone()) } else { None }).flat_map(|i| i.filled().into_iter().map(|(n, _)| Value::Slot(i.clone(), n)).collect::<Vec<_>>()).collect::<Vec<_>>()
-    });
-    t.expression(&["[the] (amount|number|count) of %items% (in|of) %inventory/player%"], NUM, Many::One, "How many of an item someone has.", "if amount of diamonds in player's inventory >= 10:\n    send \"Rich\"", |c| {
-        let i = c.inventory(1)?;
-        Some(c.items(0).iter().map(|w| super::language::count(&i, w)).sum::<i32>())
     });
     t.expression(&["[the] number of rows of %inventory%", "[the] (amount of rows|rows|row count) of %inventory%"], NUM, Many::One, "How many rows a menu has.", "send rows of {_menu}", |c| c.inventory(0).map(|i| i.size() / 9));
     t.expression(&["[the] viewers of %inventory%", "%inventory%'[s] viewers"], PLAYER, Many::Many, "Who looks at a menu.", "loop viewers of {-shop}:\n    send \"Sale!\" to loop-value", |c| match c.inventory(0) {

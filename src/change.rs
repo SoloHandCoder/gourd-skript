@@ -15,8 +15,9 @@ pub fn can_change(ty: Ty, mode: Mode, new: Option<Ty>) -> bool {
     let new = new.unwrap_or(ANY);
     match mode {
         Mode::Set => ty.has(BLOCK | LOC) && new.fits(ITEM) || ty.has(SLOT | INV) && new.fits(ITEM),
-        Mode::Add => ty.has(INV | PLAYER | SLOT | BLOCK) && new.fits(ITEM | NUM) || ty.has(PLAYER) && new.has(NUM),
-        Mode::Remove | Mode::RemoveAll => ty.has(INV | PLAYER | SLOT | BLOCK) && new.fits(ITEM | NUM),
+        // the attacker of an event is any entity, but mostly a player
+        Mode::Add => ty.has(INV | PLAYER | ENTITY | SLOT | BLOCK) && new.fits(ITEM | NUM) || ty.has(PLAYER) && new.has(NUM),
+        Mode::Remove | Mode::RemoveAll => ty.has(INV | PLAYER | ENTITY | SLOT | BLOCK) && new.fits(ITEM | NUM),
         Mode::Delete | Mode::Reset => ty.has(BLOCK | ENTITY | INV | SLOT | BAR),
     }
 }
@@ -110,6 +111,19 @@ pub fn change_value(_: &mut Run, v: &Value, mode: Mode, new: &[Value]) {
             }
         }
         (Value::Bar(b), Mode::Delete | Mode::Reset) => b.remove(),
+        // `add {-bar} to player`, `add player to {-bar}`
+        (Value::Player(p), Mode::Add | Mode::Remove) if new.iter().any(|v| matches!(v, Value::Bar(_))) => {
+            for v in new {
+                if let Value::Bar(b) = v {
+                    if mode == Mode::Add { _ = b.show(*p) } else { b.hide(*p) }
+                }
+            }
+        }
+        (Value::Bar(b), Mode::Add | Mode::Remove) => {
+            for p in new.iter().filter_map(Value::entity).filter_map(|e| e.as_player()) {
+                if mode == Mode::Add { _ = b.show(p) } else { b.hide(p) }
+            }
+        }
         (Value::Slot(inv, n), _) => {
             let old = inv.get(*n).unwrap_or_else(Item::empty);
             let count = |by: i32| {

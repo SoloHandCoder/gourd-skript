@@ -1,0 +1,1406 @@
+== expression players = All players
+-- Everybody gets the same message.
+command /hello:
+	trigger:
+		send "&e%player% says hello!" to all players
+-- Does something for one player after the other.
+every 1 hour:
+	loop all players:
+		add 1 to {hours::%loop-player%}
+		send "&7You have played for %{hours::%loop-player%}% hours." to loop-player
+-- Is everyone ready?
+command /allready:
+	trigger:
+		loop all players:
+			if {-ready::*} doesn't contain loop-player:
+				send "&cWe wait for %loop-player%."
+
+== expression players in worlds = Players in a world
+-- Speaks only to the people in the Nether.
+every 5 minutes:
+	send "&cThe ground is shaking..." to all players in world "world_nether"
+-- Local news: only your world hears them.
+command /local <text>:
+	trigger:
+		send "&7[here] %player%: %arg-1%" to all players in player's world
+-- Counts them.
+command /in-the-end:
+	trigger:
+		send "%size of all players in world "world_the_end"% players are in the End."
+
+== expression op = Operators
+-- Calls for help.
+command /report <player> <text>:
+	trigger:
+		send "&c%player% reports %arg-1%: &f%arg-2%" to all ops
+		send "&aThank you. Someone will have a look."
+-- Is there anybody who can help?
+command /isadminhere:
+	trigger:
+		if size of all ops is 0:
+			send "&7No operator is online."
+		else:
+			send "&aOnline: %all ops%"
+-- Tells them about something strange.
+on place of tnt:
+	send "&c%player% has placed TNT at %location of event-block%" to all ops
+
+== expression player count = Number of players online
+-- The number in the title of the side board.
+on join:
+	set title of player's scoreboard to "&6Online: %player count%"
+-- A bonus when many are here.
+on join:
+	if player count is 10:
+		broadcast "&dTen players! Everyone gets an emerald."
+		give 1 emerald to all players
+-- Starts a game as soon as there are enough people.
+on join:
+	if player count is 4:
+		broadcast "&aFour players are here. Type /arena to begin!"
+
+== expression offline players = Everyone who was ever here
+-- How big is our town?
+command /population:
+	trigger:
+		send "&e%size of offline players% people have been here."
+-- A bonus for everybody, even for those who are asleep at home.
+command /givecoins <number>:
+	permission: my.coins
+	trigger:
+		loop all offline players:
+			add arg-1 to {coins::%loop-value%}
+		broadcast "&6Everyone gets %arg-1% coins!"
+-- Who hasn't been here for a long time?
+command /sleepers:
+	permission: my.admin
+	trigger:
+		loop all offline players:
+			if last login of loop-value < 60 days ago:
+				send "&7%loop-value%"
+
+== expression max player = Most players
+-- Is there a free place?
+command /slots:
+	trigger:
+		send "%player count% of %max players% places are taken."
+-- Warns operators when it gets full.
+on join:
+	if player count >= max players - 1:
+		send "&cThe server is nearly full." to all ops
+-- A line below the list of players.
+on join:
+	set tab list footer of all players to "&7%player count% of %max players% places"
+
+== expression offline player text = Player by name
+-- Someone with a fixed name.
+command /callboss:
+	trigger:
+		send "&e%player% needs you!" to player "Alice"
+-- Pays someone who may be offline.
+command /salary:
+	permission: my.salary
+	trigger:
+		add 100 to {coins::%offline player "Alice"%}
+		add 80 to {coins::%offline player "Bob"%}
+-- Forgives someone who may not be here.
+command /clear-warnings <text>:
+	permission: my.admin
+	trigger:
+		delete {warnings::%offline player arg-1%}
+		send "&aAll warnings of %arg-1% are gone."
+
+== expression player from texts = Player from a unique id
+-- Lists that are named after unique ids can be turned back into players.
+command /homeowners:
+	trigger:
+		loop indices of {homes::*}:
+			set {_owner} to player from loop-value
+			send "&7- %{_owner}%"
+-- Finds out whose id it is.
+command /whois <text>:
+	trigger:
+		set {_p} to player from arg-1
+		if {_p} is set:
+			send "That is %{_p}%."
+		else:
+			send "&cNobody with this id was here."
+
+== condition players is online = Is online
+-- Sends a message now, or keeps it for later.
+command /tellhim <offline player> <text>:
+	trigger:
+		if arg-1 is online:
+			send "&d%player%: %arg-2%" to arg-1
+		else:
+			add "%player%: %arg-2%" to {mail::%arg-1%::*}
+			send "&7They will read it when they are back."
+-- Stops when the player has left meanwhile.
+command /gift-later:
+	trigger:
+		send "&7Something will come in a minute."
+		wait 1 minute
+		if player is online:
+			give player 1 diamond
+-- Only calls people who are here.
+command /call-guard:
+	trigger:
+		loop {guards::*}:
+			if loop-value is online:
+				send "&c%player% needs you!" to loop-value
+
+== condition players has played before = Has played before
+-- Welcomes old friends and new faces in different words.
+on join:
+	if player has played before:
+		send "&aWelcome back, %player%!" to player
+	else:
+		send "&aNice to meet you, %player%!" to player
+-- No typing mistakes: the name must be known.
+command /invite <text>:
+	trigger:
+		if offline player arg-1 has played before:
+			add offline player arg-1 to {invited::*}
+			send "&a%arg-1% is invited."
+		else:
+			send "&cI have never seen %arg-1%."
+
+== condition players is op = Is an operator
+-- A red name for operators.
+on join:
+	if player is op:
+		set tab list name of player to "&c%player%"
+-- Only for operators, without a permission.
+command /lockchat:
+	trigger:
+		if player isn't op:
+			send "&cNo."
+			stop
+		set {-chat locked} to true
+		broadcast "&cThe chat is closed."
+
+on chat:
+	if {-chat locked} is true:
+		if player is not op:
+			cancel event
+-- Operators don't lose food.
+on food level change:
+	if player is op:
+		cancel event
+
+== condition players is sneaking = Is sneaking
+-- Sneaking makes a click do something else.
+on right click on chest:
+	if player is sneaking:
+		cancel event
+		send "&7This chest belongs to %{owner::%location of event-block%} ? "nobody"%." to player
+-- Good thieves aren't seen by guards.
+every 2 seconds:
+	loop all players:
+		if loop-player is within 10 blocks of {guard}:
+			if loop-player is not sneaking:
+				send action bar "&cThe guard has seen you!" to loop-player
+-- Protects sleeping flowers from big feet.
+on walking on grass block:
+	if player is not sneaking:
+		chance of 5%:
+			send action bar "&aCareful with the flowers!" to player
+
+== condition players is sprinting = Is sprinting
+-- No running in the hallway.
+on player move:
+	if player is sprinting:
+		if block below player is polished andesite:
+			send action bar "&eDon't run in here!" to player
+-- Runners hit a little harder.
+on damage by player:
+	if attacker is sprinting:
+		set damage to damage + 0.5
+-- Running through berries hurts more.
+on walking on moss block:
+	if player is sprinting:
+		damage player by 0.5
+
+== condition players is flying = Is flying
+-- No flying above the arena.
+every 1 second:
+	loop all players:
+		if loop-player is flying:
+			if loop-player is within 30 blocks of {arena}:
+				make loop-player stop flying
+				send "&cNo flying here!" to loop-player
+-- A trail of clouds.
+on player move:
+	if player is flying:
+		draw 2 cloud particles below player
+-- Flying costs food.
+every 5 seconds:
+	loop all players:
+		if loop-player is flying:
+			if loop-player's gamemode is survival:
+				remove 0.5 from loop-player's food level
+
+== condition players can fly = Can fly
+-- One command to switch flying on and off.
+command /fly:
+	permission: my.fly
+	trigger:
+		if player can fly:
+			disable flight for player
+			send "&7Flying is off."
+		else:
+			enable flight for player
+			send "&aFlying is on."
+-- Takes flying away when someone goes into the Nether.
+on world change:
+	if player can fly:
+		if player's world is world "world_nether":
+			disable flight for player
+-- Tells who has wings.
+command /wings <player>:
+	trigger:
+		if arg-1 can fly:
+			send "&a%arg-1% can fly."
+		else:
+			send "&7%arg-1% can't fly."
+
+== effect feed players = Feed
+-- A full stomach for one coin.
+command /eat:
+	trigger:
+		if {coins::%player%} ? 0 < 1:
+			send "&cFood costs a coin."
+			stop
+		remove 1 from {coins::%player%}
+		feed player
+-- Water helps a bit: 2 of the 10 pieces in the food bar.
+on consume of potion:
+	feed player by 2 beefs
+-- Dinner for everybody.
+at 18:00:
+	feed all players
+	broadcast "&6Dinner is ready!"
+
+== effect allow fly for players = Allow or forbid flying
+-- VIPs can always fly.
+on join:
+	if player has permission "my.vip":
+		allow flight for player
+-- Wings for half a minute.
+on consume of enchanted golden apple:
+	enable flight for player
+	send "&bYou can fly for 30 seconds!" to player
+	wait 30 seconds
+	disable flight for player
+-- Flying as a prize.
+command /winner <player>:
+	permission: my.prize
+	trigger:
+		allow flight for arg-1
+		send "&aYou have won: you can fly until you leave." to arg-1
+
+== effect force players stop fly = Make someone fly or land
+-- Lifts everyone off the ground.
+command /liftoff:
+	permission: my.liftoff
+	trigger:
+		loop all players:
+			push loop-player upwards with speed 1
+			wait 5 ticks
+			make loop-player start flying
+-- Ends every flight.
+command /landing:
+	permission: my.liftoff
+	trigger:
+		make all players stop flying
+		apply slow falling to all players for 20 seconds
+-- Down to the ground when it gets dangerous.
+on damage of player:
+	if victim is flying:
+		make victim stop flying
+		send "&cYour wings are hurt." to victim
+
+== effect force players to respawn = Respawn
+-- No waiting on the red screen.
+on death of player:
+	wait 1 tick
+	force victim to respawn
+-- Lets people look at the screen for three seconds.
+on death of player:
+	set {_p} to victim
+	wait 3 seconds
+	respawn {_p}
+	send title "&eTry again!" to {_p}
+-- Brings back everyone who is dead.
+command /revive-all:
+	permission: my.admin
+	trigger:
+		force all players to respawn
+
+== effect grant permission texts to players = Give a permission
+-- Makes someone a VIP.
+command /makevip <player>:
+	permission: my.makevip
+	trigger:
+		give permission "my.vip" to arg-1
+		send "&6You are a VIP now!" to arg-1
+-- Buys the right to use a command.
+command /buyfly:
+	trigger:
+		if {coins::%player%} ? 0 < 500:
+			send "&cFlying costs 500 coins."
+			stop
+		remove 500 from {coins::%player%}
+		give player permission "my.fly"
+-- A permission for finding something.
+on right click on lodestone:
+	if player doesn't have permission "my.secret":
+		grant permission "my.secret" to player
+		send "&dYou have found the secret place!" to player
+
+== effect revoke permission texts from players = Take a permission
+-- The opposite of making someone a VIP.
+command /removevip <player>:
+	permission: my.makevip
+	trigger:
+		revoke permission "my.vip" from arg-1
+		send "%arg-1% is no VIP any more."
+-- A permission for one hour.
+command /trial:
+	trigger:
+		give permission "my.fly" to player
+		send "&aTry it: you can use /fly for an hour."
+		wait 1 hour
+		take permission "my.fly" from player
+-- Takes away the ticket after its use.
+command /use-ticket:
+	permission: my.ticket
+	trigger:
+		revoke permission "my.ticket" from player
+		teleport player to {concert}
+
+== effect op players = Make someone an operator
+-- With a line in the log.
+command /makeop <player>:
+	permission: my.owner
+	trigger:
+		op arg-1
+		log "%player% has made %arg-1% an operator" to file "operators"
+-- Steps down.
+command /deopme:
+	trigger:
+		if player is op:
+			deop player
+			send "&7You are a normal player now."
+
+== effect kick players = Kick
+-- With a reason that the player can read.
+command /bye <player> <text>:
+	permission: my.kick
+	trigger:
+		kick arg-1 due to "&c%arg-2%"
+		broadcast "&7%arg-1% had to go: %arg-2%"
+-- Sends everybody home before the server closes.
+command /closing:
+	permission: my.close
+	trigger:
+		broadcast "&cWe close in 10 seconds."
+		wait 10 seconds
+		loop all players:
+			kick loop-player due to "&eWe are back in the morning."
+-- Nobody may be away for too long.
+command /afk-kick <player>:
+	permission: my.kick
+	trigger:
+		if ping of arg-1 > 1000:
+			kick arg-1 due to "&cYour connection is too slow."
+
+== effect ban texts = Ban
+-- For some time; the ban ends by itself.
+command /timeout <offline player> <timespan>:
+	permission: my.ban
+	trigger:
+		ban arg-1 due to "&cA break of %arg-2%" for arg-2
+		send "&a%arg-1% has a break of %arg-2%."
+-- A trap for cheaters who break bedrock.
+on break of bedrock:
+	if player isn't op:
+		cancel event
+		ban and kick player because of "breaking bedrock"
+
+== effect unban texts = Unban
+-- Forgives someone.
+command /forgive <offline player>:
+	permission: my.ban
+	trigger:
+		unban arg-1
+		broadcast "&a%arg-1% may come back."
+-- Forgives everyone in a list at New Year.
+command /amnesty:
+	permission: my.ban
+	trigger:
+		loop {banned players::*}:
+			pardon loop-value
+		delete {banned players::*}
+
+== effect ipban players = Ban an address
+-- For people who come back with another name.
+command /banaddress <player>:
+	permission: my.ban
+	trigger:
+		log "%arg-1% had the address %IP of arg-1%" to file "bans"
+		ip-ban arg-1 due to "&cYou know why."
+-- Three strikes and out.
+command /strike <player>:
+	permission: my.ban
+	trigger:
+		add 1 to {strikes::%arg-1%}
+		if {strikes::%arg-1%} >= 3:
+			ban IP of arg-1
+
+== effect add players to white list = Change the whitelist
+-- Friends may bring friends.
+command /letin <offline player>:
+	permission: my.letin
+	trigger:
+		add arg-1 to whitelist
+		send "&a%arg-1% can join now."
+-- Takes someone off the list again.
+command /letout <offline player>:
+	permission: my.letin
+	trigger:
+		remove arg-1 from the whitelist
+-- Adds a name by hand and says so.
+command /allow <offline player>:
+	permission: my.admin
+	trigger:
+		add arg-1 to the whitelist
+		send "&a%arg-1% can join now."
+
+== effect enable white list = Turn the whitelist on or off
+-- Work in progress: nobody else can join.
+command /repairs <boolean>:
+	permission: my.repairs
+	trigger:
+		if arg-1 is true:
+			enable whitelist
+			broadcast "&cWe repair something. New players must wait."
+		else:
+			disable whitelist
+			broadcast "&aEverybody can join again."
+-- Open only in the afternoon, in real time.
+at 14:00 in real time:
+	turn off the whitelist
+at 20:00 in real time:
+	turn on the whitelist
+-- A quick button for an emergency.
+command /lockdown:
+	permission: my.admin
+	trigger:
+		enable the whitelist
+		broadcast "&cNobody new can join for now."
+		wait 10 minutes
+		disable the whitelist
+
+== condition players has permission texts = Has permission
+-- Another colour in the chat.
+on chat:
+	if player has permission "my.vip":
+		set chat format to "&6[VIP] %player%: &f%message%"
+-- A door for members.
+on right click on oak door:
+	if player doesn't have permission "my.house":
+		cancel event
+		send "&cThis is private." to player
+-- More homes for VIPs.
+command /maxhomes:
+	trigger:
+		if player has permission "my.vip":
+			send "You can have 10 homes."
+		else:
+			send "You can have 2 homes."
+
+== condition texts is banned = Is banned
+-- Tells an admin if a name is on the list.
+command /checkban <offline player>:
+	permission: my.ban
+	trigger:
+		if arg-1 is banned:
+			send "&c%arg-1% is banned."
+		else:
+			send "&a%arg-1% can join."
+-- Doesn't ban twice.
+command /banonce <offline player>:
+	permission: my.ban
+	trigger:
+		if arg-1 is not banned:
+			ban arg-1
+			send "Done."
+		else:
+			send "That happened before."
+
+== expression display name of players = Display name
+-- A nickname for the chat.
+command /nick <text>:
+	permission: my.nick
+	trigger:
+		set display name of player to arg-1
+		send "You are called %arg-1% now."
+-- Names above mobs.
+on spawn of zombie:
+	chance of 5%:
+		set display name of event-entity to "&2Uncle Bob"
+-- Names in the colour of the rank.
+on join:
+	if player is op:
+		set display name of player to "&c%player%"
+
+== expression suffix of players = Prefix and suffix
+-- A word in front of the name in the chat.
+on join:
+	if player is op:
+		set prefix of player to "&c[Admin] "
+	else:
+		set prefix of player to "&7"
+-- A star behind the name of the winner.
+command /star <player>:
+	permission: my.star
+	trigger:
+		set suffix of arg-1 to " &e*"
+		broadcast "&e%arg-1% has won a star!"
+-- Shows the level behind the name.
+on level change:
+	set suffix of player to " &7(%new level%)"
+
+== expression uuid of players = Unique id
+-- The id never changes, not even with a new name.
+command /myid:
+	trigger:
+		send "<copy:%uuid of player%>&eClick to copy your id: &f%uuid of player%"
+-- Writes a list for other programs.
+on first join:
+	log "%player%,%player's uuid%" to file "players"
+-- Keeps something under the id.
+on join:
+	set {names::%uuid of player%} to name of player
+
+== expression ping of players = Ping
+-- How good is your connection?
+command /ping:
+	trigger:
+		if player's ping < 80:
+			send "&aGood: %player's ping% ms"
+		else:
+			send "&cSlow: %player's ping% ms"
+-- Shows it in the list of players.
+every 5 seconds:
+	loop all players:
+		set tab list name of loop-player to "%loop-player% &8%ping of loop-player%ms"
+-- Finds slow connections.
+command /slow-ones:
+	permission: my.admin
+	trigger:
+		loop all players:
+			if loop-player's ping > 250:
+				send "&e%loop-player%&7: %loop-player's ping% ms"
+
+== expression ip of players = IP address
+-- Finds people who play with two accounts.
+on join:
+	loop all players except player:
+		if IP of loop-player is IP of player:
+			send "&7%player% and %loop-player% share an address." to all ops
+-- For admins only: the address of someone.
+command /address <player>:
+	permission: my.address
+	trigger:
+		send "%arg-1's ip%"
+
+== expression language of players = Language
+-- Greets in the language of the player.
+on join:
+	if player's language is "de_de":
+		send "Hallo %player%!" to player
+	else if player's language is "fr_fr":
+		send "Bonjour %player% !" to player
+	else:
+		send "Hello %player%!" to player
+-- Where do our players come from?
+command /languages:
+	trigger:
+		loop all players:
+			send "%loop-player%: %language of loop-player%"
+-- Counts the languages.
+on join:
+	add 1 to {languages::%language of player%}
+
+== expression client brand of players = Client brand
+-- What do they play with?
+command /client <player>:
+	permission: my.client
+	trigger:
+		send "%arg-1% plays with %client brand of arg-1%."
+-- Counts it for all.
+on join:
+	wait 2 seconds
+	add 1 to {brands::%client brand of player%}
+
+== expression game mode of players = Game mode of a player
+-- Look, but don't touch.
+command /watch:
+	trigger:
+		if player's gamemode is spectator:
+			set player's gamemode to survival
+			teleport player to spawn
+		else:
+			set player's gamemode to spectator
+-- Creative only while you are on your own land.
+every 1 second:
+	loop all players:
+		if gamemode of loop-player is creative:
+			if loop-player isn't op:
+				if loop-player isn't within 50 blocks of {land::%loop-player%}:
+					set gamemode of loop-player to survival
+-- Changes it for a visit in the museum.
+command /museum:
+	trigger:
+		set player's gamemode to adventure
+		teleport player to {museum}
+
+== expression food = Food level
+-- A cake for hungry people.
+command /hungry:
+	trigger:
+		if player's food level < 5:
+			give player cake
+		else:
+			send "&7You don't look hungry."
+-- Magic costs food.
+on right click with blaze powder:
+	if player's food level >= 1:
+		remove 1 from player's food level
+		make player shoot a small fireball
+-- Everybody starts the game with the same.
+command /equal:
+	permission: my.game
+	trigger:
+		loop all players:
+			set loop-player's food level to 10
+			set loop-player's health to 10
+
+== expression saturation of players = Saturation
+-- A good meal lasts longer.
+on consume of mushroom stew:
+	add 5 to player's saturation
+	send "&6That was a good soup." to player
+-- Shows both numbers.
+command /stomach:
+	trigger:
+		send "Food: %player's food level%, stays for: %saturation of player%"
+
+== expression level of players = Level
+-- Pays with levels.
+command /buyelytra:
+	trigger:
+		if player's level < 40:
+			send "&cYou need 40 levels."
+			stop
+		remove 40 from player's level
+		give player elytra
+-- Nobody loses levels on the way to 5.
+on respawn:
+	if level of player < 5:
+		set level of player to 5
+-- A book for levels.
+command /buy-book:
+	trigger:
+		if player's level >= 10:
+			remove 10 from player's level
+			give player enchanted book of mending
+		else:
+			send "&cYou need 10 levels."
+
+== expression level progress of players = Level progress
+-- The bar shows how a timer runs out.
+command /ten-seconds:
+	trigger:
+		loop 10 times:
+			set level progress of player to 1 - loop-number / 10
+			wait 1 second
+		send "&eTime is up!"
+-- How far to the next level?
+command /nextlevel:
+	trigger:
+		send "You have %rounded player's level progress * 100%%% of the next level."
+-- Fills the bar as a reward.
+on break of diamond ore:
+	add 0.1 to level progress of player
+
+== expression experience of players = Experience
+-- Fish make you wise.
+on consume of cooked salmon:
+	add 25 to player's experience
+-- Puts points into the bank.
+command /savexp:
+	trigger:
+		add player's total experience to {xp::%player%}
+		set player's total experience to 0
+		send "&aSaved: %{xp::%player%}%"
+-- Bottles for points.
+command /bottle:
+	trigger:
+		if total experience of player >= 100:
+			remove 100 from experience of player
+			give player 5 experience bottles
+
+== expression fly mode of players = Flight mode
+-- The same as allowing it, but as a value.
+command /setfly <boolean>:
+	permission: my.fly
+	trigger:
+		set player's flight mode to arg-1
+		send "Flying: %player's flight mode%"
+-- Takes over from one player to another.
+command /likehim <player>:
+	permission: my.fly
+	trigger:
+		set flight mode of player to flight mode of arg-1
+
+== expression walk speed of players = Walk and fly speed
+-- Choose how fast you go.
+command /speed <integer>:
+	permission: my.speed
+	trigger:
+		if arg-1 is between 1 and 10:
+			set player's walk speed to arg-1 / 10
+			set player's fly speed to arg-1 / 10
+		else:
+			send "&cFrom 1 to 10."
+-- Heavy armour slows you down.
+every 1 second:
+	loop all players:
+		if loop-player is wearing a netherite chestplate:
+			set walk speed of loop-player to 0.15
+		else:
+			set walk speed of loop-player to 0.2
+-- Slow down in a game of snails.
+command /snails:
+	permission: my.game
+	trigger:
+		set walk speed of all players to 0.05
+		broadcast "&aThe race of the snails begins!"
+		wait 30 seconds
+		reset walk speed of all players
+
+== expression hotbar slot of players = Selected hotbar slot
+-- Always begin with the sword in the first slot.
+on respawn:
+	set hotbar slot of player to 0
+-- Which slot is it?
+on tool change:
+	send action bar "&7Slot %player's current hotbar slot + 1% of 9" to player
+-- Turns the wheel for you.
+command /next-tool:
+	trigger:
+		set hotbar slot of player to mod(player's hotbar slot + 1, 9)
+
+== expression last login of players = Last login
+-- Who is still active?
+command /active <offline player>:
+	trigger:
+		if last login of arg-1 was less than 7 days ago:
+			send "&a%arg-1% is active."
+		else:
+			send "&7%arg-1% was here %time since last login of arg-1% ago."
+-- A break after two hours.
+every 10 minutes:
+	loop all players:
+		if last login of loop-player was more than 2 hours ago:
+			send "&eTime for a break?" to loop-player
+-- When was somebody here?
+command /last <offline player>:
+	trigger:
+		send "%arg-1% came the last time %time since last login of arg-1% ago."
+
+== expression first login of players = First login
+-- Happy birthday to your account.
+command /since:
+	trigger:
+		send "You are here since %first login of player formatted as "dd.MM.yyyy"%."
+-- New players can't use TNT for a day.
+on place of tnt:
+	if player's first login was less than 1 day ago:
+		cancel event
+		send "&cYou can use TNT from tomorrow on." to player
+-- How long have you been with us?
+command /member:
+	trigger:
+		send "&eYou are here since %first login of player formatted as "dd.MM.yyyy"%."
+
+== expression last attacker of entity = Last attacker
+-- Revenge!
+command /revenge:
+	trigger:
+		if last attacker of player is set:
+			send "&cIt was %last attacker of player%."
+			strike lightning effect at last attacker of player
+		else:
+			send "&7Nobody has hit you."
+-- Leaving in a fight gives the win to the other one.
+on quit:
+	if player's last attacker is a player:
+		add 1 to {wins::%player's last attacker%}
+-- Says who it was.
+command /who-hit-me:
+	trigger:
+		if last attacker of player is set:
+			send "It was %last attacker of player%."
+		else:
+			send "Nobody."
+
+== expression money of players = Money
+-- The name for the variable {money::%player%} that reads better.
+command /money:
+	trigger:
+		send "You have &a%player's money ? 0%$&f."
+-- Pays someone else.
+command /pay <player> <number>:
+	trigger:
+		if player's balance ? 0 < arg-2:
+			send "&cYou don't have that much."
+			stop
+		remove arg-2 from player's balance
+		add arg-2 to arg-1's balance
+		send "&a%player% gave you %arg-2%$." to arg-1
+-- A present on the first day.
+on first join:
+	set player's money to 100
+	send "&6You begin with %player's money% coins." to player
+
+== effect message objects = Send a message
+-- To the one who does something: without `to` it goes to the player of the event.
+on break of diamond ore:
+	send "&bNice find!"
+-- To someone else.
+command /whisper <player> <text>:
+	trigger:
+		message "&7%player% whispers: %arg-2%" to arg-1
+		send "&7To %arg-1%: %arg-2%"
+-- Several lines at once, to several people.
+command /info:
+	trigger:
+		send "&6Our server", "&7Rules: /rules" and "&7Shop: /shop" to player
+		send "&8%player% has read the info." to all ops
+
+== effect broadcast objects = Broadcast
+-- Everyone reads it.
+on death of ender dragon:
+	broadcast "&5The dragon is dead!"
+-- Only one world reads it.
+command /netherparty:
+	permission: my.party
+	trigger:
+		broadcast "&cA party in the fortress!" in world "world_nether"
+-- Something you can click.
+command /party:
+	trigger:
+		broadcast "&d%player% gives a party! <green><cmd:/spawn>Come to the spawn"
+
+== effect send action bar object = Send an action bar
+-- Small text above the hotbar.
+on pickup of diamond:
+	send action bar "&bYou have %amount of diamonds in player's inventory% diamonds" to player
+-- Stays only if you send it again and again.
+every 1 second:
+	loop all players:
+		send action bar "&c%rounded loop-player's health% hearts &7| &6%{coins::%loop-player%} ? 0% coins" to loop-player
+-- Shows the health of what you hit.
+on damage by player:
+	send action bar "&c%victim%: %rounded victim's health% hearts" to attacker
+
+== effect send title object = Send a title
+-- Big text and small text, for three seconds.
+on first join:
+	send title "&6Welcome!" with subtitle "&7We are glad you are here" to player for 3 seconds
+-- Three, two, one.
+command /go:
+	permission: my.race
+	trigger:
+		loop 3 times:
+			send title "&e%4 - loop-number%" to all players for 1 second
+			wait 1 second
+		send title "&aGo!" to all players for 1 second
+-- Fades in and out slowly.
+on world change:
+	send title "&5A new world" with subtitle "&7Be careful" to player for 3 seconds with fade in 1 second and fade out 1 second
+
+== effect clear title of players = Clear a title
+-- Away with it as soon as someone moves.
+on player move:
+	if {-reading::%player%} is true:
+		clear title of player
+		delete {-reading::%player%}
+-- No titles in a fight.
+on damage of player:
+	reset victim's title
+
+== effect clear chat of players = Clear the chat
+-- For yourself.
+command /clearmychat:
+	trigger:
+		clear player's chat
+-- For everybody, after a fight with words.
+command /clearchat:
+	permission: my.clearchat
+	trigger:
+		clear chat of all players
+		broadcast "&7%player% has cleaned the chat."
+
+== effect play sound texts to players = Play a sound
+-- For one player, high and loud.
+on level up:
+	play sound "entity.player.levelup" with volume 1 and pitch 2 to player
+-- At a place, so that everyone near hears it.
+on right click on bell:
+	play sound "block.bell.resonate" with volume 3 at event-block
+-- A little melody.
+command /melody:
+	trigger:
+		loop 0.7, 0.9, 1.1 and 1.4:
+			play sound "block.note_block.harp" with volume 1 and pitch loop-value to player
+			wait 5 ticks
+
+== effect make players say texts = Make someone say something
+-- A joke among friends.
+command /puppet <player> <text>:
+	permission: my.puppet
+	trigger:
+		make arg-1 say arg-2
+-- Everybody says thank you.
+command /thankyou:
+	permission: my.puppet
+	trigger:
+		loop all players except player:
+			force loop-player to say "Thank you, %player%!"
+-- An echo.
+command /echo <player> <text>:
+	permission: my.fun
+	trigger:
+		make arg-1 say arg-2
+		wait 1 second
+		make player say "...%arg-2%..."
+
+== effect command texts as console = Run a command
+-- As the console, which may do everything.
+command /vote:
+	cooldown: 1 day
+	trigger:
+		execute console command "/give %player% emerald 3"
+-- As the player, with only the player's rights.
+on right click on compass:
+	make player execute command "/spawn"
+-- Several commands of the game.
+command /reset-game:
+	permission: my.reset
+	trigger:
+		execute console command "/kill @e[type=item]"
+		execute console command "/time set day"
+
+== effect log texts = Write to the log
+-- Into a file of its own.
+on break of diamond ore:
+	log "%player% at %location of event-block%" to file "diamonds"
+-- Into the log of the server.
+on command "/op":
+	log "Someone used /op: %player%"
+-- Writes down who breaks valuable things.
+on break of diamond ore or emerald ore:
+	log "%player% broke %event-block% at %location of event-block%" to file "ores"
+
+== effect open book item to players = Open a book
+-- Shows the pages that you hold.
+command /read:
+	trigger:
+		if player is holding a written book:
+			open book player's tool to player
+-- The lore of an item is the text.
+on first join:
+	set {_book} to written book named "&6Guide" with lore "&fWelcome to our town!" and "&fUse /rules and /shop."
+	show book {_book} to player
+
+== effect clear score board of players = Clear the side board
+-- Turns the board off and on again.
+command /board:
+	trigger:
+		if {no board::%player%} is true:
+			delete {no board::%player%}
+			set title of player's scoreboard to "&6My server"
+			set line 1 of player's scoreboard to "&7Hello, %player%"
+		else:
+			set {no board::%player%} to true
+			clear scoreboard of player
+-- After a game nobody needs it any more.
+command /endgame:
+	permission: my.game
+	trigger:
+		clear sidebar of all players
+		broadcast "&eThe game is over."
+-- Off when you go to another world.
+on world change:
+	clear score board of player
+
+== effect set tab list header to texts and footer to texts for players = Set header and footer
+-- Something above and below the list of players.
+on join:
+	set tab list header to "&6&lMy Server" and footer to "&7play.example.com" for player
+-- With numbers that change.
+every 10 seconds:
+	set tab list header and footer of all players to "&aOnline: %player count%" and "&7TPS: %tps%"
+-- Only for the one who joins, with their own name.
+on join:
+	set tab list header to "&6Hello %player%" and footer to "&7Have fun!" for player
+
+== effect create boss bar = Create a boss bar
+-- A bar for everyone; it goes away after a while.
+command /news <text>:
+	permission: my.news
+	trigger:
+		create yellow boss bar titled "&e%arg-1%" for all players
+		set {_bar} to last created boss bar
+		wait 20 seconds
+		delete boss bar {_bar}
+-- The health of a monster as a bar.
+command /ogre:
+	permission: my.ogre
+	trigger:
+		spawn a zombie at player:
+			set max health of event-entity to 40
+			set health of event-entity to 40
+		set {_ogre} to last spawned entity
+		create red boss bar titled "&2Ogre" for all players
+		set {_bar} to last created boss bar
+		while {_ogre} is alive:
+			set progress of {_bar} to health of {_ogre} / 40 * 100
+			wait 10 ticks
+		delete boss bar {_bar}
+-- Shows it to one player only.
+command /mybar:
+	trigger:
+		create green boss bar titled "&aYour health" for player
+		set {_bar} to last created boss bar
+		loop 60 times:
+			set progress of {_bar} to player's health * 10
+			wait 1 second
+		delete boss bar {_bar}
+
+== effect add bossbars to players = Show a boss bar
+-- Players who come later should see it, too.
+on join:
+	if {-event bar} is set:
+		show {-event bar} to player
+-- Only for those who come near.
+every 1 second:
+	loop all players:
+		if loop-player is within 30 blocks of {castle}:
+			show {-castle bar} to loop-player
+-- Everyone in the End sees the bar of the dragon game.
+on world change:
+	if {-dragon bar} is set:
+		if player is in world "world_the_end":
+			add player to boss bar {-dragon bar}
+
+== effect remove bossbars from players = Hide a boss bar
+-- For people who don't like it.
+command /hidebar:
+	trigger:
+		hide {-event bar} from player
+		send "&7The bar is gone, but only for you."
+-- After leaving the castle.
+every 1 second:
+	loop all players:
+		if distance between loop-player and {castle} > 30:
+			hide {-castle bar} from loop-player
+
+== effect delete boss bar bossbars = Delete a boss bar
+-- Tidies up when the script is turned off.
+on unload:
+	delete boss bar {-event bar}
+-- The monster is dead, so its bar must go.
+on death of wither skeleton:
+	if victim is {-boss}:
+		delete the boss bar {-boss bar}
+		broadcast "&6The boss is dead!"
+
+== effect set boss bar color of bossbars to color = Colour of a boss bar
+-- From green over yellow to red, as time runs out.
+command /traffic-light:
+	trigger:
+		create green boss bar titled "&fHurry up" for player
+		set {_bar} to last created boss bar
+		wait 5 seconds
+		set boss bar color of {_bar} to yellow
+		wait 5 seconds
+		set boss bar color of {_bar} to red
+		wait 5 seconds
+		delete boss bar {_bar}
+-- An admin chooses the colour.
+command /barcolor <color>:
+	permission: my.news
+	trigger:
+		set {-event bar}'s bar color to arg-1
+-- Red as soon as it gets dangerous.
+every 1 second:
+	if {-boss} is alive:
+		if health of {-boss} < 10:
+			set boss bar color of {-boss bar} to red
+
+== expression created boss bar = Last created boss bar
+-- Keep it in a variable at once, so that you can find it later.
+on load:
+	create blue boss bar titled "&bWelcome"
+	set {-welcome bar} to last created boss bar
+
+on join:
+	show {-welcome bar} to player
+	wait 10 seconds
+	hide {-welcome bar} from player
+-- One bar for each player.
+on join:
+	create purple boss bar titled "&dLevel %player's level%" for player
+	set {-level bar::%player%} to last created boss bar
+
+on level change:
+	set title of {-level bar::%player%} to "&dLevel %new level%"
+
+== expression boss bar title of bossbars = Title of a boss bar
+-- Shows how many monsters are left.
+on death of zombie:
+	remove 1 from {-monsters left}
+	set title of {-wave bar} to "&cStill %{-monsters left}% zombies"
+-- A text that moves on.
+on load:
+	create white boss bar titled "&fNews" for all players
+	set {-news bar} to last created boss bar
+
+every 15 seconds:
+	set {-news bar}'s title to random element of "&fBe kind", "&fVote for us" and "&fTry /shop"
+
+== expression progress of bossbars = Progress of a boss bar
+-- Fills up while you wait.
+command /loading:
+	trigger:
+		create green boss bar titled "&aLoading..." for player
+		set {_bar} to last created boss bar
+		set progress of {_bar} to 0
+		loop 20 times:
+			add 5 to progress of {_bar}
+			wait 5 ticks
+		delete boss bar {_bar}
+-- Everybody together: 100 pumpkins.
+on break of pumpkin:
+	add 1 to {-pumpkins}
+	set {-pumpkin bar}'s progress to {-pumpkins}
+-- Every kill takes a part away.
+on death of zombie:
+	if {-wave bar} is set:
+		remove 5 from progress of {-wave bar}
+
+== expression score board title of players = Title of the side board
+-- Your name on top of it.
+on join:
+	set scoreboard title of player to "&6&l%player%"
+-- Blinks for a moment when you get a level.
+on level up:
+	loop 3 times:
+		set player's scoreboard title to "&e&lLevel up!"
+		wait 5 ticks
+		set player's scoreboard title to "&6&lMy server"
+		wait 5 ticks
+-- The title changes with the time of day.
+every 1 minute:
+	if it is night:
+		set scoreboard title of all players to "&9Good night"
+	else:
+		set scoreboard title of all players to "&eGood day"
+
+== expression title of players score board = Title of the side board, in other words
+-- Another way to write it.
+on world change:
+	set title of player's sidebar to "&b%player's world%"
+-- Reads the title, too.
+command /boardtitle:
+	trigger:
+		send "The title is: %title of player's scoreboard%"
+
+== expression line number of players score board = Line of the side board
+-- Name, coins and players online, always up to date.
+every 1 second:
+	loop all players:
+		set line 1 of loop-player's scoreboard to "&7Coins: &6%{coins::%loop-player%} ? 0%"
+		set line 2 of loop-player's scoreboard to "&7Health: &c%rounded loop-player's health%"
+		set line 3 of loop-player's scoreboard to "&7Online: &a%player count%"
+-- A single line changes, the others stay.
+on death of player:
+	set line 5 of victim's scoreboard to "&7Deaths: &f%{deaths::%victim%} ? 1%"
+-- Removes a line.
+command /hidecoins:
+	trigger:
+		delete line 1 of player's scoreboard
+
+== expression lines of players score board = All lines of the side board
+-- Everything in one line of the script.
+on join:
+	set title of player's scoreboard to "&6Town"
+	set lines of player's scoreboard to "&7Hello, %player%", "", "&eShop: /shop" and "&bHelp: /rules"
+-- The best players from a list.
+command /show-best:
+	trigger:
+		set {_names::*} to indices of {score::*} in descending order
+		set title of player's scoreboard to "&6The best"
+		set lines of player's scoreboard to first 5 elements of {_names::*}
+-- A small board with your own numbers.
+every 5 seconds:
+	loop all players:
+		set lines of loop-player's scoreboard to "&7Level: &f%loop-player's level%", "&7Coins: &6%{coins::%loop-player%} ? 0%" and "&7Online: &f%player count%"
+
+== expression score text in score board of players = Line with a number
+-- Every kill counts, and the biggest number is on top.
+on death of player:
+	if attacker is a player:
+		add 1 to {-round kills::%attacker%}
+		set score "&c%attacker%" in sidebar of all players to {-round kills::%attacker%}
+-- Points of two teams.
+command /point <text>:
+	permission: my.referee
+	trigger:
+		add 1 to {-points::%arg-1%}
+		loop all players:
+			set score "&e%arg-1%" of loop-player's scoreboard to {-points::%arg-1%}
+
+== expression player list footer of players = Header and footer of the tab list
+-- Several texts are several lines.
+on join:
+	set player list header of player to "&6&lMy Server" and "&7Have fun!"
+-- Shows the time of the game below the list.
+every 5 seconds:
+	loop all players:
+		set tab list footer of loop-player to "&e%time in loop-player's world%"
+
+== expression footer of players tab list = Header of the tab list, in other words
+-- Says it the other way round.
+on join:
+	set the footer of player's tab list to "&7Your ping: %player's ping% ms"
+-- A special header for operators.
+on join:
+	if player is op:
+		set the header of player's tab list to "&cYou are an operator."
+
+== expression player list name of players = Name in the tab list
+-- Shows who is away.
+command /afk:
+	trigger:
+		set tab list name of player to "&7[away] %player%"
+		set {-afk::%player%} to true
+
+on player move:
+	if {-afk::%player%} is true:
+		delete {-afk::%player%}
+		reset tab list name of player
+-- The colour of the team.
+on join:
+	if {team::%player%} is "red":
+		set player's tab list name to "&c%player%"
+	else if {team::%player%} is "blue":
+		set player's tab list name to "&9%player%"
+
+== effect stop all sound = Stop sounds
+-- For everyone who needs silence.
+command /silence:
+	trigger:
+		stop all sounds for player
+		send "&7Psst..."
+-- Ends the music of a game.
+command /stopmusic:
+	permission: my.admin
+	trigger:
+		stop sound "music_disc.pigstep" for all players
+
+== effect hide players from players = Hide a player
+-- An operator who looks around without being seen.
+command /vanish:
+	permission: my.vanish
+	trigger:
+		hide player from all players
+		send "&7Nobody can see you now."
+-- Hide and seek: the seeker sees no names in the list.
+command /hideandseek <player>:
+	trigger:
+		loop all players:
+			if loop-player isn't arg-1:
+				hide loop-player from arg-1
+		send "&eYou are the seeker!" to arg-1
+-- For everyone, also for those who join later.
+on join:
+	if player has permission "my.spy":
+		hide player
+
+== effect reveal players to players = Show a player again
+-- Back from being hidden.
+command /unvanish:
+	permission: my.vanish
+	trigger:
+		reveal player to all players
+		reveal player
+		send "&7Everyone can see you again."
+-- The end of the game.
+command /endgame:
+	trigger:
+		reveal all players to all players
+		broadcast "&eThe game is over!"
+
+== condition players can see players = Can a player see another?
+-- One command to hide and to come back.
+command /hideme <player>:
+	trigger:
+		if arg-1 can see player:
+			hide player from arg-1
+			send "&7Hidden from %arg-1%."
+		else:
+			reveal player to arg-1
+			send "&7%arg-1% can see you again."
+-- Doesn't tell about hidden people.
+command /isthere <player>:
+	trigger:
+		if player can see arg-1:
+			send "&a%arg-1% is online."
+		else:
+			send "&cI can't find anybody with this name."
+
+== expression hidden players of players = Whom someone can't see
+-- Shows an operator who hides.
+command /hidden:
+	permission: my.admin
+	trigger:
+		send "&7You can't see: %hidden players of player%"
+-- Everybody becomes visible again.
+command /seeall:
+	trigger:
+		loop hidden players of player:
+			reveal loop-value to player
+		send "&aDone."
+
+== expression ender chest of players = Ender chest
+-- Opens it anywhere.
+command /ec:
+	permission: my.enderchest
+	trigger:
+		open ender chest of player to player
+-- A gift that waits there.
+on first join:
+	add 3 diamonds to player's ender chest
+	send "&dThere is something in your ender chest!" to player
+-- Looks for forbidden things.
+on join:
+	if player's ender chest contains bedrock:
+		remove all bedrock from player's ender chest
+		send "&cBedrock isn't allowed here." to player

@@ -1,0 +1,1153 @@
+== condition entities has potion effect types = Has a potion effect
+-- No second drink while the first still works.
+command /coffee:
+	trigger:
+		if player has speed:
+			send "&cYou have had enough coffee."
+		else:
+			apply speed 1 to player for 2 minutes
+			send "&6Ahh!"
+-- Invisible people get no gold.
+on pickup of gold ingot:
+	if player has the potion effect invisibility:
+		cancel event
+-- Poisoned players can't use the shop.
+on right click on emerald block:
+	if player has poison:
+		cancel event
+		send "&2You look ill. Drink some milk first." to player
+
+== condition entities is alive = Is alive or dead
+-- Is the boss still there?
+command /boss:
+	trigger:
+		if {-boss} is alive:
+			send "&cThe boss has %health of {-boss}% hearts left."
+		else:
+			send "&aNobody to fear."
+-- Waits until a pig is dead, but not longer than a minute.
+command /pighunt:
+	trigger:
+		spawn a pig at player
+		set {_pig} to last spawned entity
+		loop 60 times:
+			wait 1 second
+			if {_pig} is dead:
+				send "&aDone after %loop-number% seconds!"
+				stop
+		send "&cToo slow."
+-- Is the guard still there?
+command /guard:
+	trigger:
+		if {-guard} is alive:
+			send "&aThe guard stands at %location of {-guard}%."
+		else:
+			spawn an iron golem at player
+			set {-guard} to last spawned entity
+			send "&eA new guard is here."
+
+== condition entities is valid = Is still there
+-- Removes an old pet before a new one comes.
+command /dog:
+	trigger:
+		if {-dog::%player%} is valid:
+			delete {-dog::%player%}
+		spawn a wolf at player
+		set {-dog::%player%} to last spawned entity
+-- An arrow with a trail, as long as it flies.
+command /comet:
+	trigger:
+		make player shoot an arrow with speed 2
+		set {_arrow} to last shot projectile
+		loop 40 times:
+			if {_arrow} isn't valid:
+				stop
+			draw 3 flame particles at {_arrow}
+			wait 1 tick
+
+== condition entities is on ground = Is on the ground
+-- Nobody teleports while falling.
+command /safe:
+	trigger:
+		if player is on ground:
+			teleport player to spawn
+		else:
+			send "&cNot in the air!"
+-- A second jump in the air with a feather.
+on right click with feather:
+	if player is not on ground:
+		push player upwards with speed 0.8
+		remove 1 feather from player's inventory
+-- A warning before a deep fall.
+every 5 ticks:
+	loop all players:
+		if loop-player is not on ground:
+			if y component of loop-player's velocity < -1.5:
+				send action bar "&cUse your water bucket!" to loop-player
+
+== condition entities is in water = Is in water or lava
+-- Swimming makes hungry in this world.
+every 10 seconds:
+	loop all players:
+		if loop-player is in water:
+			remove 0.5 from loop-player's food level
+-- Saves people who fell into lava.
+every 1 second:
+	loop all players:
+		if loop-player is in lava:
+			if loop-player has permission "my.vip":
+				apply fire resistance to loop-player for 5 seconds
+-- Wet players can't be set on fire by a sword.
+on right click with blaze rod:
+	if player is in water:
+		send action bar "&7Psst... only steam." to player
+	else:
+		set fire to entities in radius 4 of player except player for 3 seconds
+
+== condition entities is riding = Is riding
+-- Only riders may take part in the race.
+command /joinrace:
+	trigger:
+		if player is riding a horse:
+			add player to {-race::*}
+			send "&aYou are in."
+		else:
+			send "&cYou need a horse."
+-- No teleporting with a boat.
+on command "/spawn":
+	if player is riding:
+		cancel event
+		send "&cGet off first." to player
+-- Riders see how fast they are.
+every 10 ticks:
+	loop all players:
+		if loop-player is riding:
+			send action bar "&b%rounded vector length of velocity of vehicle of loop-player * 20% blocks per second" to loop-player
+
+== condition entities is holding items = Is holding
+-- Shows a hint for a special tool.
+on tool change:
+	wait 1 tick
+	if player is holding a spyglass:
+		send action bar "&7Right click to look far away" to player
+-- Torches in the hand keep monsters away.
+on damage of player by zombie:
+	if victim is holding a torch:
+		cancel event
+		push attacker backwards with speed 1
+-- A pickaxe is needed to go down.
+on walking on polished deepslate:
+	if player isn't holding any pickaxe:
+		send action bar "&cYou should take a pickaxe with you." to player
+
+== condition entities is wearing items = Is wearing
+-- Pumpkin heads belong together.
+on join:
+	if player is wearing a carved pumpkin:
+		broadcast "&6%player% has a pumpkin on the head!"
+-- Golden boots let you walk safely on hot stones.
+on damage of player:
+	if damage cause is fire:
+		if victim is wearing golden boots:
+			cancel event
+-- Divers can breathe for longer.
+every 5 seconds:
+	loop all players:
+		if loop-player is wearing turtle helmet:
+			apply water breathing to loop-player for 8 seconds
+
+== condition entities has line of sight to entities = Line of sight
+-- Hide and seek: the seeker must really see you.
+command /found <player>:
+	trigger:
+		if player has line of sight to arg-1:
+			broadcast "&a%player% has found %arg-1%!"
+		else:
+			send "&cYou can't see %arg-1% from here."
+-- Zombies only get a glow if nothing is in between.
+command /scan:
+	trigger:
+		loop all zombies in radius 30 of player:
+			if player has line of sight to loop-value:
+				make loop-value glow
+-- A guard shouts as soon as he sees someone.
+every 2 seconds:
+	if {-guard} is alive:
+		loop all players in radius 15 of {-guard}:
+			if {-guard} has line of sight to loop-value:
+				send "&cHalt! Who goes there?" to loop-value
+
+== effect spawn number entitytypes = Spawn a mob
+-- One mob with a name and more health.
+command /king:
+	permission: my.king
+	trigger:
+		spawn a skeleton at player's target block:
+			set display name of event-entity to "&fKing of bones"
+			set max health of event-entity to 50
+			set health of event-entity to 50
+			set event-entity's helmet to golden helmet
+-- Many at once.
+command /herd <integer=5>:
+	permission: my.herd
+	trigger:
+		spawn arg-1 of sheep at player
+-- An ambush at night.
+at 22:00:
+	loop all players:
+		spawn 2 of zombie 5 blocks behind loop-player
+
+== effect create hologram texts = Create a hologram
+-- A text that floats above the spawn.
+command /setsign <text>:
+	permission: my.sign
+	trigger:
+		delete {hologram}
+		create hologram arg-1 2 blocks above player
+		set {hologram} to last spawned entity
+-- Shows the damage for a moment.
+on damage by player:
+	set {_text} to "&c-%rounded damage%"
+	create hologram {_text} 1 block above victim
+	set {_h} to last spawned entity
+	wait 1 second
+	delete {_h}
+-- A sign above a chest.
+on right click on chest with name tag:
+	create hologram "&6%name of player's tool ? "Chest"%" at location 1 above event-block
+	send "&7The chest has a name now." to player
+
+== effect shoot entitytype = Shoot
+-- A snowball gun.
+on right click with diamond hoe:
+	make player shoot a snowball with speed 3
+	play sound "entity.snowball.throw" at player
+-- Three arrows, one after the other.
+command /volley:
+	trigger:
+		loop 3 times:
+			shoot an arrow from player at speed 2
+			wait 4 ticks
+-- An egg flies when you wave a bone.
+on right click with bone:
+	make player shoot an egg with speed 2
+
+== effect kill entities = Kill
+-- Clears the monsters around you.
+command /purge:
+	permission: my.purge
+	trigger:
+		kill all zombies in radius 30 of player
+		kill all skeletons in radius 30 of player
+		send "&aIt is quiet again."
+-- Falling into the void of the lobby takes no time.
+on player move:
+	if player's y-coordinate < -70:
+		kill player
+-- Removes one kind of mob.
+command /nophantoms:
+	permission: my.clear
+	trigger:
+		kill all phantoms
+		send "&aSleep well."
+
+== effect damage entities by number = Damage
+-- Cactus armour hurts whoever hits you.
+on damage of player by player:
+	if victim is wearing a leather chestplate:
+		damage attacker by 1 heart
+-- A slap.
+command /slap <player>:
+	permission: my.slap
+	trigger:
+		damage arg-1 by 0.5 hearts
+		push arg-1 upwards with speed 0.5
+		send "&cOuch! That was %player%." to arg-1
+-- Hot floor.
+on walking on magma block:
+	damage player by 1
+	send action bar "&cThe floor is hot!" to player
+
+== effect heal entities = Heal
+-- All of your health for a price.
+command /doctor:
+	cooldown: 5 minutes
+	trigger:
+		if {coins::%player%} ? 0 < 10:
+			send "&cThe doctor wants 10 coins."
+			cancel the cooldown
+			stop
+		remove 10 from {coins::%player%}
+		heal player
+-- Two hearts for each cookie.
+on consume of cookie:
+	heal player by 2 hearts
+-- A healing place.
+every 2 seconds:
+	loop all players:
+		if loop-player is within 5 blocks of {healing place}:
+			heal loop-player by 1
+			draw 3 heart particles above loop-player
+
+== effect set fire to entities = Set on fire
+-- A sword that burns, without an enchantment.
+on damage by player:
+	if attacker's tool is named "&6Hot sword":
+		ignite victim for 4 seconds
+-- Everyone who stands too near to the furnace.
+on right click on furnace:
+	chance of 10%:
+		set player on fire for 2 seconds
+		send "&cHot!" to player
+-- A lighter for monsters.
+on right click with fire charge:
+	set fire to nearest monster to player for 5 seconds
+
+== effect extinguish entities = Put out the fire
+-- Water bottles help.
+on consume of potion:
+	extinguish player
+-- A command for all who burn near you.
+command /firefighter:
+	permission: my.fire
+	trigger:
+		loop all players in radius 20 of player:
+			extinguish loop-value
+			send "&b%player% has saved you." to loop-value
+-- Rain magic: nobody burns any more.
+command /rainmagic:
+	cooldown: 1 minute
+	trigger:
+		extinguish all players
+		broadcast "&9%player% has put out all flames."
+
+== effect apply potion effect types to entities = Give a potion effect
+-- Speed 2 for half a minute.
+on consume of sugar cane:
+	apply speed 2 to player for 30 seconds
+command /run:
+	cooldown: 2 minutes
+	trigger:
+		apply speed 2 to player for 30 seconds
+-- Several effects for a whole team.
+command /blessing:
+	permission: my.blessing
+	trigger:
+		apply regeneration and resistance to all players for 1 minute
+		broadcast "&d%player% has blessed you all."
+-- Miners can see in the dark.
+on break of deepslate:
+	apply night vision to player for 20 seconds
+
+== effect remove potion effect types from potion effects of entities = End some effects
+-- Takes only the bad things away.
+command /antidote:
+	trigger:
+		remove poison and wither from the potion effects of player
+		send "&aBetter."
+-- No help from potions in a duel.
+command /fair <player>:
+	trigger:
+		remove strength and speed from the potion effects of player
+		remove strength and speed from the potion effects of arg-1
+
+== effect remove potion effects from entities = End all effects
+-- Everyone begins in the same way.
+command /newround:
+	permission: my.game
+	trigger:
+		loop all players:
+			remove all potion effects from loop-player
+			heal loop-player
+-- Washes everything off.
+on walking on wet sponge:
+	clear potion effects of player
+	send action bar "&bAll clean" to player
+-- Milk for a whole team.
+command /curefriends:
+	trigger:
+		loop all players in radius 10 of player:
+			remove all potion effects from loop-value
+			send "&fYou feel normal again." to loop-value
+
+== effect remove potion effect types from entities = End an effect
+-- Turns night vision off.
+command /lights-off:
+	trigger:
+		remove night vision from player
+-- You can't be invisible and hit someone.
+on damage of player by player:
+	remove invisibility from attacker
+-- Speed ends where the race ends.
+on walking on gold block:
+	remove speed from player
+	send action bar "&6Finish!" to player
+
+== effect poison entities = Poison
+-- Pufferfish on a sword.
+on damage of player by player:
+	if attacker is holding a pufferfish:
+		poison victim for 6 seconds
+-- Don't drink from here.
+on right click on cauldron:
+	poison player for 3 seconds
+	send "&2The water is old." to player
+-- A stinging bush.
+on break of sweet berry bush:
+	poison player for 3 seconds
+
+== effect cure entities = End poison
+-- An apple a day.
+on consume of apple:
+	cure player
+-- A nurse for everyone.
+command /nurse:
+	permission: my.nurse
+	trigger:
+		cure all players
+		send "&aNobody is poisoned any more."
+
+== effect make entities invisible = Invisible or visible
+-- A cloak for ten seconds.
+on right click with phantom membrane:
+	make player invisible
+	send action bar "&7Nobody sees you" to player
+	wait 10 seconds
+	make player visible
+-- A ghost cow.
+command /ghostcow:
+	trigger:
+		spawn a cow at player
+		make last spawned entity invisible
+-- Everyone hides before the game begins.
+command /hidegame:
+	permission: my.game
+	trigger:
+		make all players invisible
+		broadcast "&7Run! You are invisible for 20 seconds."
+		wait 20 seconds
+		make all players visible
+
+== effect make entities glow = Glow
+-- Shows where your friend is, even behind walls.
+command /find <player>:
+	trigger:
+		make arg-1 glow
+		wait 10 seconds
+		make arg-1 stop glowing
+-- The one with the flag can't hide.
+on pickup of white banner:
+	make player glow
+	broadcast "&f%player% has the flag!"
+-- Shows all chickens for a while.
+command /findchickens:
+	trigger:
+		set {_all::*} to all chickens in radius 30 of player
+		make {_all::*} glow
+		wait 10 seconds
+		make {_all::*} stop glowing
+
+== effect silence entities = Silence
+-- A pet that doesn't bark all day.
+command /quietdog:
+	trigger:
+		spawn a wolf at player
+		silence last spawned entity
+-- Calms the mob that you look at.
+command /shh:
+	trigger:
+		silence player's target
+		send "&7Peace at last."
+
+== effect enable gravity of entities = Gravity
+-- An armour stand that floats.
+command /floating-stand:
+	permission: my.stand
+	trigger:
+		spawn an armor stand 3 blocks above player
+		disable gravity of last spawned entity
+-- An arrow that flies straight on.
+command /laser:
+	trigger:
+		make player shoot an arrow with speed 1
+		set {_arrow} to last shot projectile
+		disable gravity of {_arrow}
+		wait 5 seconds
+		delete {_arrow}
+-- A pig that floats away.
+command /floatpig:
+	trigger:
+		spawn a pig at player
+		set {_pig} to last spawned entity
+		disable gravity of {_pig}
+		push {_pig} upwards with speed 0.1
+		wait 10 seconds
+		enable gravity of {_pig}
+
+== effect show custom name of entities = Hide the name of a mob
+-- Takes off a name tag.
+on right click on sheep:
+	if player is holding shears:
+		hide custom name of event-entity
+-- A mob with a name for only ten seconds.
+command /shortname:
+	trigger:
+		spawn a pig at player
+		set {_pig} to last spawned entity
+		set display name of {_pig} to "&dOink!"
+		wait 10 seconds
+		hide display name of {_pig}
+
+== effect make entities ride entity = Ride
+-- Sits down on the mob in front of you.
+command /ride:
+	trigger:
+		if player's target is set:
+			make player ride player's target
+		else:
+			send "&cLook at a mob."
+-- A chicken with a small passenger.
+command /jockey:
+	permission: my.jockey
+	trigger:
+		spawn a chicken at player
+		set {_chicken} to last spawned entity
+		spawn a zombie at player
+		make last spawned entity ride {_chicken}
+-- Two friends on top of each other.
+command /shoulders <player>:
+	trigger:
+		if distance between player and arg-1 < 5:
+			make arg-1 ride player
+		else:
+			send "&cCome closer."
+
+== effect make entities dismount = Get off
+-- Everyone gets off at the station.
+on walking on powered rail:
+	if player is within 5 blocks of {station}:
+		make player dismount
+		send "&eLast stop!" to player
+-- No horses in the shop.
+every 1 second:
+	loop all players:
+		if loop-player is riding a horse:
+			if loop-player is within 10 blocks of {shop}:
+				make loop-player dismount
+-- No boats on land.
+every 3 seconds:
+	loop all players:
+		if loop-player is riding:
+			if type of vehicle of loop-player is oak boat:
+				if block below loop-player is grass block:
+					make loop-player dismount
+
+== effect equip entities with items = Equip
+-- A whole set at once.
+command /soldier:
+	cooldown: 1 day
+	trigger:
+		equip player with iron helmet, iron chestplate, iron leggings and iron boots
+-- A guard with a weapon.
+command /guard:
+	permission: my.guard
+	trigger:
+		spawn a skeleton at player
+		equip last spawned entity with chainmail chestplate and stone sword
+-- Zombies with hats don't burn in the sun.
+on spawn of zombie:
+	chance of 30%:
+		equip event-entity with carved pumpkin
+
+== expression spawned entity = Last spawned entity
+-- Use it right after spawning, for example to remember a pet.
+command /cat:
+	trigger:
+		spawn a cat at player
+		set {cat::%player%} to last spawned entity
+		set display name of {cat::%player%} to "&e%player%'s cat"
+-- An arrow is a last shot projectile.
+command /explosive-arrow:
+	permission: my.arrows
+	trigger:
+		make player shoot an arrow
+		set {_arrow} to last shot projectile
+		wait 1 second
+		create a safe explosion with force 3 at {_arrow}
+-- Your own pet with your name.
+command /pet:
+	cooldown: 10 minutes
+	trigger:
+		spawn a wolf at player
+		set display name of last spawned entity to "&b%player%'s dog"
+
+== expression max health of entities = Max health
+-- Two more hearts for VIPs.
+on join:
+	if player has permission "my.vip":
+		set player's max health to 12
+-- Hardcore: every death costs a heart for good.
+on respawn:
+	if player's max health > 1:
+		remove 1 from player's max health
+		send "&cYou have only %player's max health% hearts now." to player
+-- A strong chicken.
+command /superchicken:
+	permission: my.fun
+	trigger:
+		spawn a chicken at player
+		set {_c} to last spawned entity
+		set max health of {_c} to 50
+		set health of {_c} to 50
+
+== expression health of entities = Health
+-- Shares your health with a friend.
+command /givelife <player>:
+	trigger:
+		if player's health > 4:
+			remove 2 from player's health
+			add 2 to arg-1's health
+			send "&aThey feel better."
+		else:
+			send "&cYou need it yourself."
+-- A strong golem.
+command /golem:
+	permission: my.golem
+	trigger:
+		spawn an iron golem at player:
+			set max health of event-entity to 100
+			set health of event-entity to 100
+-- A warning sound at two hearts.
+on damage of player:
+	if health of victim < 2:
+		play sound "entity.warden.heartbeat" to victim
+
+== expression level of potion effect type of entity = Level of a potion effect
+-- Each drink makes it one stronger, up to 4.
+on consume of honey bottle:
+	set {_level} to level of speed of player
+	if {_level} < 4:
+		apply speed {_level} + 1 to player for 20 seconds
+-- Too strong for a fair fight.
+command /checkstrength <player>:
+	trigger:
+		if level of strength of arg-1 > 1:
+			send "&c%arg-1% has strength %level of strength of arg-1%."
+		else:
+			send "&aThat is fair."
+-- Tells how strong it is.
+command /strong:
+	trigger:
+		if player has strength:
+			send "Your strength is on level %level of strength of player%."
+		else:
+			send "You have no strength."
+
+== expression potion effects of entities = Potion effects of someone
+-- Lists what is working on you.
+command /effects:
+	trigger:
+		send "&dYour effects: %potion effects of player ? "none"%"
+-- The witch counts them.
+on right click on witch:
+	loop potion effects of player:
+		send "&5I smell %loop-value%..." to player
+-- How many effects does the other one have?
+command /inspect <player>:
+	trigger:
+		send "%arg-1%: %size of potion effects of arg-1% effects"
+
+== expression vehicle of entities = Vehicle
+-- What do you sit on?
+command /mymount:
+	trigger:
+		if player's vehicle is set:
+			send "You ride on a %type of player's vehicle%."
+		else:
+			send "You use your own feet."
+-- The horse gets a rest, too.
+command /healhorse:
+	trigger:
+		heal player's vehicle
+		send "&aYour horse is happy."
+-- Speeds up what you sit on.
+command /gallop:
+	cooldown: 20 seconds
+	trigger:
+		if vehicle of player is set:
+			apply speed 3 to vehicle of player for 10 seconds
+		else:
+			send "&cSit down on something first."
+
+== expression helmet of entities = Helmet, chestplate, leggings, boots
+-- Any block as a hat.
+command /hat:
+	trigger:
+		set {_old} to player's helmet
+		set player's helmet to player's tool
+		set slot (player's hotbar slot) of player to {_old}
+		send "&aNice hat!"
+-- New shoes for runners.
+on walking on hay block:
+	if player's boots is empty:
+		set player's boots to leather boots
+-- Takes a look at someone's head.
+command /hat-of <player>:
+	trigger:
+		if helmet of arg-1 is air:
+			send "%arg-1% wears nothing on the head."
+		else:
+			send "%arg-1% wears %helmet of arg-1%."
+
+== expression armor of entities = Armour
+-- Leave your armour at the door.
+command /undress:
+	trigger:
+		clear player's armor
+		send "&7Everything you wore is gone."
+-- What does the other one wear?
+command /inspect <player>:
+	trigger:
+		loop arg-1's armor contents:
+			send "&7- %loop-value%"
+-- Checks if someone comes with full armour.
+on world change:
+	if size of player's armor < 4:
+		send "&eYou aren't wearing full armour." to player
+
+== expression tool of entities = Tool
+-- What is in your hand?
+command /hold:
+	trigger:
+		if player's tool is empty:
+			send "Nothing."
+		else:
+			send "You hold %player's tool%."
+-- A present for whoever holds an apple.
+on right click on pig:
+	if player's tool is a carrot:
+		remove 1 from item amount of player's tool
+		draw 5 heart particles above event-entity
+-- Changes the item in the other hand.
+command /shield:
+	trigger:
+		set player's off hand tool to shield
+
+== expression type of entities = Kind of a mob
+-- Tells what you are looking at.
+command /whatmob:
+	trigger:
+		if player's target is set:
+			send "This is a %type of player's target%."
+-- Counts the kills for each kind of mob.
+on death:
+	if attacker is a player:
+		add 1 to {hunt::%attacker%::%type of victim%}
+
+command /hunt:
+	trigger:
+		loop {hunt::%player%::*}:
+			send "&7%loop-index%: &f%loop-value%"
+-- Spawns the same mob once more.
+on right click on entity:
+	if player is holding wheat:
+		if player is op:
+			spawn 1 of type of event-entity at event-entity
+
+== expression age of entities = Age of a mob
+-- How old is it?
+command /age:
+	trigger:
+		send "It has been there for %age of player's target%."
+-- Removes arrows that lie around.
+every 1 minute:
+	loop all arrows:
+		if age of loop-value > 1 minute:
+			delete loop-value
+-- Names for old pets.
+on right click on wolf:
+	if age of event-entity > 1 hour:
+		send "&eA good old dog." to player
+
+== expression entitytypes = All mobs of a kind
+-- Removes all lying items before the server gets slow.
+command /clearitems:
+	permission: my.clear
+	trigger:
+		broadcast "&cItems on the ground disappear in 30 seconds."
+		wait 30 seconds
+		delete all dropped items
+-- Counts the animals of the world you are in.
+command /farmcheck:
+	trigger:
+		send "Cows: %size of all cows in player's world%"
+		send "Sheep: %size of all sheep in player's world%"
+-- All sheep become colourful to look at.
+command /sheepdisco:
+	trigger:
+		loop all sheep in player's world:
+			draw 10 of random element of red color, blue color and yellow color dust above loop-value
+
+== expression entitytypes within number around location = Mobs or players near a place
+-- Everyone near the campfire gets warm.
+every 5 seconds:
+	loop all players in radius 6 of {campfire}:
+		heal loop-value by 0.5 hearts
+-- A magnet for items.
+on sneak toggle:
+	if player is sneaking:
+		loop all dropped items within 8 blocks of player:
+			teleport loop-value to player
+-- Too many monsters around you.
+command /danger:
+	trigger:
+		set {_n} to size of all monsters in radius 20 of player
+		send "&c%{_n}% monsters are near."
+
+== expression nearest entitytype = Nearest mob or player
+-- A compass for people.
+command /nearest:
+	trigger:
+		set {_p} to nearest player to player
+		if {_p} is set:
+			send "%{_p}% is %rounded distance between player and {_p}% blocks away."
+		else:
+			send "Nobody is in this world."
+-- Lightning looks for a creeper.
+command /charge:
+	permission: my.charge
+	trigger:
+		strike lightning at the nearest creeper to player
+-- Pets the nearest cat, wherever it is.
+command /pspsps:
+	trigger:
+		if nearest cat to player is set:
+			teleport nearest cat to player to player
+			play sound "entity.cat.purr" to player
+
+== expression target = Target of a player
+-- Looks at someone and heals them.
+on right click with golden carrot:
+	set {_friend} to player's target
+	if {_friend} is a player:
+		heal {_friend} by 2 hearts
+		send "&a%player% has healed you." to {_friend}
+-- Turns the mob you look at into a pig.
+command /pigify:
+	permission: my.magic
+	trigger:
+		set {_mob} to target entity of player
+		if {_mob} is set:
+			spawn a pig at {_mob}
+			delete {_mob}
+-- Asks for the health of what you look at.
+on right click with book:
+	if target of player is set:
+		send action bar "&c%target of player%: %rounded health of target of player%" to player
+
+== expression velocity of entities = Velocity
+-- A rocket without a rocket.
+command /rocket:
+	trigger:
+		set player's velocity to vector(0, 3, 0)
+-- Catches arrows in the air near a wizard.
+every 2 ticks:
+	loop all arrows:
+		if loop-value is within 4 blocks of {wizard}:
+			set velocity of loop-value to vector(0, 0, 0)
+-- Stands still at once.
+command /halt:
+	trigger:
+		set velocity of player to vector(0, 0, 0)
+
+== expression head of entities = Eyes
+-- A spark exactly in front of the eyes.
+command /spark:
+	trigger:
+		draw 5 end rod particles at player's eye location
+-- Is there something to see at eye height?
+command /head-in-water:
+	trigger:
+		if block at head location of player is water:
+			send "&9Hold your breath!"
+-- Where do your eyes stand?
+command /eyes:
+	trigger:
+		send "Your eyes are at y %rounded y-coordinate of player's eye location%."
+
+== expression item of entities = Item of a dropped item
+-- What lies there?
+command /ground:
+	trigger:
+		loop all dropped items in radius 5 of player:
+			send "&7- %item inside of loop-value%"
+-- Diamonds on the ground shine.
+every 2 seconds:
+	loop all dropped items:
+		if type of item inside of loop-value is diamond:
+			draw 3 end rod particles at loop-value
+
+== effect teleport entities to location = Teleport
+-- To a place that you have saved.
+command /base:
+	trigger:
+		if {base::%player%} is set:
+			teleport player to {base::%player%}
+		else:
+			set {base::%player%} to player's location
+			send "&aYour base is here now."
+-- To another player.
+command /tphere <player>:
+	permission: my.tp
+	trigger:
+		teleport arg-1 to player
+-- Everybody to one place, a bit higher.
+command /assembly:
+	permission: my.tp
+	trigger:
+		teleport all players to location 2 above player
+
+== effect push entities direction = Push
+-- A fan that blows you up.
+on walking on white wool:
+	push player upwards with speed 1.2
+-- A big jump forwards.
+on right click with rabbit foot:
+	push player forwards with speed 1.5
+	push player upwards with speed 0.4
+-- Keeps strangers away from you.
+command /space:
+	trigger:
+		loop all players in radius 5 of player:
+			if loop-value is not player:
+				push loop-value away from player at speed 1
+
+== effect force entities face location = Look at
+-- Everybody looks at the stage.
+command /attention:
+	permission: my.stage
+	trigger:
+		make all players look at {stage}
+		send title "&eListen!" to all players
+-- A guard that watches you.
+every 5 ticks:
+	if {-watcher} is alive:
+		make {-watcher} face nearest player to {-watcher}
+-- Turns you to the spawn.
+command /where-is-spawn:
+	trigger:
+		make player look at spawn
+		send "&7It is in this direction, %rounded distance between player and spawn% blocks away."
+
+== effect make entities baby = Make young or old
+-- A tiny zombie.
+command /babyzombie:
+	permission: my.fun
+	trigger:
+		spawn a zombie at player
+		make last spawned entity a baby
+-- Magic food that lets animals grow up at once.
+on right click on entity:
+	if player's tool is golden carrot:
+		make event-entity an adult
+		remove 1 golden carrot from player's inventory
+
+== effect tame entities = Tame an animal
+-- A dog as a present.
+command /dog:
+	trigger:
+		spawn a wolf at player
+		tame last spawned entity for player
+		set name of last spawned entity to "&eDog of %player%"
+-- A bone from a mage tames everything at once.
+on right click on entity:
+	if player's tool is named "&dMagic bone":
+		tame event-entity
+-- Lets a pet go.
+command /setfree:
+	trigger:
+		if owner of target entity is player:
+			untame target entity
+			send "&7It is free now."
+
+== condition entities is burning = Is it on fire?
+-- Helps people on fire.
+every 1 second:
+	loop all players:
+		if loop-player is burning:
+			send action bar "&cYou are on fire! Look for water." to loop-player
+-- More damage against burning enemies.
+on damage:
+	if victim is on fire:
+		set damage to damage * 1.5
+
+== condition entities is invisible = Is it invisible?
+-- Finds invisible players near you.
+command /sense:
+	trigger:
+		loop all players in radius 20 of player:
+			if loop-value is invisible:
+				send "&5Somebody invisible is near you..."
+-- No invisible fighters.
+on damage:
+	if attacker is invisible:
+		cancel event
+
+== condition entities is glowing = Does it glow?
+-- On and off with one command.
+command /glow:
+	trigger:
+		if player is glowing:
+			make player stop glowing
+		else:
+			make player glow
+-- The one who glows is worth more.
+on death of player:
+	if victim is glowing:
+		if attacker is a player:
+			give attacker 5 diamonds
+
+== condition entities is silent = Is it silent?
+-- Switches the noise of a mob.
+command /noise:
+	trigger:
+		if target entity is silent:
+			unsilence target entity
+			send "&7You can hear it again."
+		else:
+			silence target entity
+			send "&7Now it is quiet."
+-- Counts quiet mobs near you.
+command /quietones:
+	trigger:
+		loop all mobs in radius 30 of player:
+			if loop-value is silent:
+				add 1 to {_n}
+		send "%{_n} ? 0% quiet mobs"
+
+== condition entities has gravity = Does it fall?
+-- Lets something float, or fall again.
+command /float:
+	trigger:
+		if target entity has gravity:
+			disable gravity of target entity
+		else:
+			enable gravity of target entity
+-- Floating mobs shine.
+command /showfloating:
+	trigger:
+		loop all mobs in radius 50 of player:
+			if loop-value doesn't have gravity:
+				make loop-value glow
+
+== condition entities is a baby = Is it a baby?
+-- Nobody hurts young animals.
+on damage:
+	if victim is a baby:
+		if attacker is a player:
+			cancel event
+			send "&cIt is only a baby!" to attacker
+-- Only grown up cows give leather.
+on death of cow:
+	if victim is an adult:
+		add leather to drops
+
+== condition entities is tamed = Is it tame?
+-- Pets can't be hurt.
+on damage:
+	if victim is tamed:
+		cancel event
+-- Which horses are still free?
+command /wildhorses:
+	trigger:
+		loop all horses in radius 100 of player:
+			if loop-value isn't tamed:
+				make loop-value glow
+
+== condition entities is sitting = Does a pet sit?
+-- Sitting pets are safe.
+on damage:
+	if victim is sitting:
+		cancel event
+-- Calls all dogs that don't sit.
+command /come:
+	trigger:
+		loop all wolves in radius 50 of player:
+			if loop-value isn't sitting:
+				if owner of loop-value is player:
+					teleport loop-value to player
+
+== condition entities is sleeping = Does someone sleep?
+-- Counts them.
+every 5 seconds:
+	loop all players:
+		if loop-player is sleeping:
+			add 1 to {_n}
+	if {_n} > 0:
+		send action bar "&7%{_n}% players are asleep" to all players
+-- Let them sleep.
+command /wake <player>:
+	trigger:
+		if arg-1 is sleeping:
+			send "&eWake up! %player% needs you." to arg-1
+		else:
+			send "&7%arg-1% is awake."
+
+== condition entities is gliding = Does someone fly with an elytra?
+-- A trail in the sky.
+every 5 ticks:
+	loop all players:
+		if loop-player is gliding:
+			show 2 cloud at loop-player
+-- A push without fireworks.
+on swap hands:
+	if player is gliding:
+		cancel event
+		push player forwards with speed 1
+
+== condition entities is swimming = Does someone swim?
+-- Good swimmers get stronger.
+every 1 minute:
+	loop all players:
+		if loop-player is swimming:
+			add 1 to {swimming::%loop-player%}
+			send action bar "&bMinutes in the water: %{swimming::%loop-player%}%" to loop-player
+-- Nobody fights while swimming.
+on damage:
+	if attacker is swimming:
+		cancel event
+
+== expression random entitytype of entities = Random mob of a kind
+-- One zombie gets a lot of health.
+command /bosszombie:
+	permission: my.admin
+	trigger:
+		set {_z} to random zombie out of all mobs
+		set max health of {_z} to 50
+		set health of {_z} to 50
+		make {_z} glow
+-- A lucky pig.
+command /luckypig:
+	trigger:
+		set {_pig} to random pig of all animals
+		set name of {_pig} to "&6Lucky pig"
+
+== expression owner of entities = Whose pet is it?
+-- Whose dog is that?
+command /whosepet:
+	trigger:
+		if owner of target entity is set:
+			send "&aIt belongs to %owner of target entity%."
+		else:
+			send "&7It belongs to nobody."
+-- Gives your pet to somebody.
+command /givepet <player>:
+	trigger:
+		if owner of target entity is player:
+			set owner of target entity to arg-1
+			send "&aThe pet belongs to %arg-1% now."
+-- Only the owner can hurt a pet.
+on damage:
+	if owner of victim is set:
+		if attacker isn't owner of victim:
+			cancel event

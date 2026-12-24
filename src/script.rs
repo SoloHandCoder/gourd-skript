@@ -944,6 +944,15 @@ fn form(n: &Node, rest: &str, above: &Form, first: bool, p: &mut Parser, script:
 }
 
 #[cfg(test)]
+impl Script {
+    /// Everything that the lines were understood as.
+    pub fn understood(&self) -> String {
+        let codes = self.triggers.iter().map(|t| &t.code).chain(self.commands.iter().flat_map(|c| &c.forms).flat_map(|f| f.suggestions.iter().chain([&f.code]))).chain(self.functions.iter().map(|f| &f.code));
+        let calls: Vec<_> = self.triggers.iter().map(|t| (t.def, &t.call)).collect();
+        format!("{calls:?} {:?}", codes.map(|c| &c.ops).collect::<Vec<_>>())
+    }
+}
+#[cfg(test)]
 pub fn load_for_tests(name: &str, source: &str) -> Rc<Script> {
     names::load_for_tests();
     unload(name);

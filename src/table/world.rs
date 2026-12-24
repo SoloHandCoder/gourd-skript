@@ -471,13 +471,13 @@ fn worlds(t: &mut Table) {
         Some(())
     });
     t.effect(&["save [[the] world[s]] [%-worlds%]"], "Writes the worlds to the disk.", "save worlds", |_| run_command("save-all"));
-    t.expression(&["[the] (environment|dimension) of %worlds%", "%worlds%'[s] (environment|dimension)"], TEXT, Many::As(0), "What kind of world it is: normal, nether or the end.", "if environment of player's world is \"nether\":\n    send \"Hot\"", |c| {
+    t.expression(&["[the] (environment|dimension) of %worlds%", "%worlds%'[s] (environment|dimension)"], ENVIRONMENT, Many::As(0), "What kind of world it is: normal, nether or the end.", "if environment of player's world is nether:\n    send \"Hot\"", |c| {
         let name = |w: World| match w {
             w if w == gourd_plugin::nether() => "nether",
             w if w == gourd_plugin::the_end() => "the end",
             _ => "normal",
         };
-        c.vals(0).iter().filter_map(|v| if let Value::World(w) = v { Some(name(*w)) } else { None }).collect::<Vec<_>>()
+        c.vals(0).iter().filter_map(|v| if let Value::World(w) = v { Some(Value::Word(ENVIRONMENT, name(*w).into())) } else { None }).collect::<Vec<_>>()
     });
     t.expression(&["[the] sea level (of|in) %worlds%", "%worlds%'[s] sea level"], NUM, Many::As(0), "How high the water stands.", "send sea level in player's world", |c| {
         c.vals(0).iter().filter_map(|v| if let Value::World(w) = v { Some(if *w == overworld() { 63.0 } else if *w == gourd_plugin::nether() { 32.0 } else { 0.0 }) } else { None }).collect::<Vec<_>>()
@@ -594,7 +594,32 @@ fn vector_rows(t: &mut Table) {
         let (a, b) = (vector(c, 0)?, vector(c, 1)?);
         Some((dot(a, b) / (a.length() * b.length())).clamp(-1.0, 1.0).acos().to_degrees())
     });
-    t.expression(&["[the] (x:x|y:y|z:z) [component] of %vectors%", "%vectors%'[s] (x:x|y:y|z:z) [component]"], NUM, Many::As(0), "One number of a vector.", "send y component of {_v}", |c| vectors(c, 0).into_iter().map(|v| if c.tag("x") { v.x } else if c.tag("y") { v.y } else { v.z }).collect::<Vec<_>>());
+    t.expression(&["[the] (x:x|y:y|z:z) [component] of %vectors%", "%vectors%'[s] (x:x|y:y|z:z) [component]"], NUM, Many::As(0), "One number of a vector. It can be changed if the vector is in a variable.", "set {_v} to vector(1, 2, 3)\nset y of {_v} to 5", |c| vectors(c, 0).into_iter().map(|v| if c.tag("x") { v.x } else if c.tag("y") { v.y } else { v.z }).collect::<Vec<_>>())
+    .changed(NUM, |c, mode, new| {
+        let n = num(new.first(), 0.0);
+        let (x, y) = (c.tag("x"), c.tag("y"));
+        let Some(e) = c.expr(0) else { return };
+        // a place in a variable has the same numbers
+        let change = |mut v: Value| {
+            let p = match &mut v {
+                Value::Vector(p) => p,
+                Value::Loc(l) => &mut l.pos,
+                _ => return v,
+            };
+            let place = if x { &mut p.x } else if y { &mut p.y } else { &mut p.z };
+            *place = match mode {
+                Mode::Set => n,
+                Mode::Add => *place + n,
+                Mode::Remove | Mode::RemoveAll => *place - n,
+                _ => 0.0,
+            };
+            v
+        };
+        let new: crate::value::Vals = c.run.eval(&e).into_iter().map(change).collect();
+        if !new.is_empty() {
+            c.run.change_to(Mode::Set, &e, new, true);
+        }
+    });
     t.expression(&["[the] squared length[s] of %vectors%", "%vectors%'[s] squared length[s]"], NUM, Many::As(0), "The length multiplied with itself.", "send squared length of {_v}", |c| vectors(c, 0).into_iter().map(|v| dot(v, v)).collect::<Vec<_>>());
     t.expression(&["[a] [new] (round:cylindrical|spherical) vector [(from|with)] [radius] %number%, [yaw] %number%(,[ and]| and) [(height|pitch)] %number%"], VECTOR, Many::One, "A vector from a distance and one or two angles.", "loop integers from 0 to 35:\n    set {_v} to cylindrical vector radius 2, yaw loop-value * 10, height 1", |c| {
         let (r, yaw, last) = (c.num(0)?, c.num(1)?, c.num(2)?);

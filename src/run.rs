@@ -592,7 +592,7 @@ impl Run {
                     };
                     if let Some(v) = value::arithmetic(op, old.as_ref().unwrap_or(&start), n) {
                         old = Some(v);
-                    } else if let (Some(Value::Item(_) | Value::Inv(_) | Value::Player(_) | Value::Loc(_) | Value::Block(..) | Value::Entity(_)), _) = (&old, n) {
+                    } else if let (Some(Value::Item(_) | Value::Inv(_) | Value::Player(_) | Value::Loc(_) | Value::Block(..) | Value::Entity(_) | Value::Bar(_)), _) = (&old, n) {
                         // `add 5 diamonds to {_player}`
                         let o = old.clone().unwrap();
                         crate::change::change_value(self, &o, mode, std::slice::from_ref(n));
