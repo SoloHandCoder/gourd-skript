@@ -909,7 +909,9 @@ pub fn literals(s: &str, want: Ty) -> Vec<Value> {
         if let Some(k) = names::entity(bare) {
             let v = Value::Kind(k);
             // `a zombie` is a mob, `an egg` an item
-            if out.is_empty() { out.push(v) } else if names::exists(NameKind::Item, &bare.replace(' ', "_")) { out.push(v) } else { out.insert(0, v) }
+            let name = bare.replace(' ', "_");
+            let item = [Some(&*name), name.strip_suffix('s')].into_iter().flatten().any(|n| names::exists(NameKind::Item, n));
+            if out.is_empty() { out.push(v) } else if item { out.push(v) } else { out.insert(0, v) }
         }
     }
     if is(types::WEATHER) {

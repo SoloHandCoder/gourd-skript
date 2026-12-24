@@ -79,7 +79,7 @@ pub fn rows(t: &mut Table) {
             "[(right:right|left:left)[(-| )]][mouse[(-| )]]click[ing] (with|using|holding) %items% on %entitytypes/items%",
         ],
         Source::Click,
-        "player:player, block|clicked block|target block:block, entity|clicked entity|target entity:entity, item|player's tool:item, click type:click type",
+        "player:player, block|clicked block|target block:block, entity|clicked entity|target entity:entity, item:item, click type:click type",
         "Someone clicks on a block, a mob or into the air. A left click on a mob is an attack, see `on damage`.",
         "on right click with stick:\n    if player's tool is named \"&dMagic wand\":\n        strike lightning at player's target block",
     )
@@ -137,7 +137,7 @@ pub fn rows(t: &mut Table) {
     t.event(&["(server|skript) (stop|unload|disabl)(e|ing|ping|)"], Source::ServerStop, "", "The server stops.", "on server stop:\n    log \"Good night\"");
     t.event(&["every [real] %timespan% [in [world[s]] %-worlds%]"], Source::Every, "world:world", "Again and again.", "every 5 minutes:\n    broadcast \"&eDon't forget to vote!\"");
     t.event(&["at %time% real:(in real time|real time|(of|on) [the] server clock)", "at %time% [in [world[s]] %-worlds%]"], Source::At, "world:world", "At a time of day in the game, or in real life with `real time`.", "at 18:00:\n    broadcast \"The sun goes down\"");
-    t.event(&["weather change [to %-weathertypes%]"], Source::Weather, "weather|new weather:weather type, world:world", "The weather changed.", "on weather change to rain:\n    broadcast \"It rains\"").filter(|c| c.fits(0, "weather"));
+    t.event(&["weather change [to %-weathertypes%]"], Source::Weather, "new weather:weather type, world:world", "The weather changed.", "on weather change to rain:\n    broadcast \"It rains\"").filter(|c| c.fits(0, "new weather"));
 
     // not for the guide: what commands and functions know
     t.group("");

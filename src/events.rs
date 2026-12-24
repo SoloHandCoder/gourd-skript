@@ -443,7 +443,7 @@ pub fn tick() {
         let new = server::weather();
         let old = WIRING.with_borrow_mut(|w| w.weather.replace(new.clone()));
         if old.is_some_and(|o| o != new) {
-            Shot::new().with("weather", Value::Word(types::WEATHER, new)).with("world", overworld()).fire(Source::Weather);
+            Shot::new().with("new weather", Value::Word(types::WEATHER, new)).with("world", overworld()).fire(Source::Weather);
         }
     }
     const WATCHED: [Source; 7] = [Source::Sprint, Source::GameMode, Source::Level, Source::Food, Source::WorldChange, Source::Jump, Source::Teleport];

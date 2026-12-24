@@ -491,6 +491,8 @@ fn rights(t: &mut Table) {
         let why = c.say(1).unwrap_or_else(|| "Kicked from the server".into());
         c.players(0).iter().for_each(|p| p.kick(&why));
     });
+    // before `ban`, for which the address would be a name
+    t.effect(&["(IP(-| |)ban|ban IP[s] of) %players% [(by reason of|because [of]|on account of|due to|with reason) %-text%]"], "Bans the address of someone.", "ip-ban player", |c| c.players(0).into_iter().for_each(|p| run_command(format!("ban-ip {}", player_name(p)))));
     t.effect(
         &["ban %texts/players% [(by reason of|because [of]|on account of|due to|with reason) %-text%] [for %-timespan%]", "ban kick:and kick %texts/players% [(by reason of|because [of]|on account of|due to) %-text%] [for %-timespan%]"],
         "Bans someone by name. With a time the ban ends by itself.",
@@ -511,7 +513,6 @@ fn rights(t: &mut Table) {
             server::ban_until(&name, None);
         }
     });
-    t.effect(&["(IP(-| |)ban|ban IP[s] of) %players% [(by reason of|because [of]|on account of|due to|with reason) %-text%]"], "Bans the address of someone.", "ip-ban player", |c| c.players(0).into_iter().for_each(|p| run_command(format!("ban-ip {}", player_name(p)))));
     t.effect(&["add %players% to [the] white[ ]list", "remove:remove %players% from [the] white[ ]list"], "Changes who may join while the whitelist is on.", "add {_player} to whitelist", |c| {
         let word = if c.tag("remove") { "remove" } else { "add" };
         c.players(0).into_iter().for_each(|p| run_command(format!("whitelist {word} {}", player_name(p))));

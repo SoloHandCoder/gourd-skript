@@ -812,7 +812,7 @@ at 18:00:
 ```
 
 **The weather changed**  
-Knows `weather`, `event-world`.
+Knows `new weather`, `event-world`.
 
 ```
 weather change [to %weathertypes%]
@@ -888,18 +888,6 @@ add player to {members::*}
 ```
 
 ### Variables: things to do
-
-**Changes a variable or something else that can be changed**
-
-```
-set %objects% to %objects%
-```
-
-Example:
-
-```skript
-set {money::%player%} to 100
-```
 
 **Adds to a number, puts something at the end of a list, or gives items**
 
@@ -983,6 +971,18 @@ Example:
 
 ```skript
 reset player's walk speed
+```
+
+**Changes a variable or something else that can be changed**
+
+```
+set %objects% to %objects%
+```
+
+Example:
+
+```skript
+set {money::%player%} to 100
 ```
 
 **Deletes a variable, a list, a mob or a block, or empties an inventory**
@@ -3602,6 +3602,18 @@ Example:
 kick player due to "&cNo spam"
 ```
 
+**Bans the address of someone**
+
+```
+(IP(-| |)ban|ban IP[s] of) %players% [(by reason of|because [of]|on account of|due to|with reason) %text%]
+```
+
+Example:
+
+```skript
+ip-ban player
+```
+
 **Bans someone by name. With a time the ban ends by itself**
 
 ```
@@ -3625,18 +3637,6 @@ Example:
 
 ```skript
 unban "Notch"
-```
-
-**Bans the address of someone**
-
-```
-(IP(-| |)ban|ban IP[s] of) %players% [(by reason of|because [of]|on account of|due to|with reason) %text%]
-```
-
-Example:
-
-```skript
-ip-ban player
 ```
 
 **Changes who may join while the whitelist is on**

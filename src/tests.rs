@@ -90,6 +90,7 @@ fn numbers_and_texts() {
     gives("log \"a \"\"b\"\" 100%% &cred\"", &["a \"b\" 100% red"]);
     gives("set {_x} to 5\nadd 2 to {_x}\nremove 1 from {_x}\nlog \"%{_x}% %{_y}% %{_y} ? \"none\"%\"", &["6 <none> none"]);
     gives("log \"%length of \"hello\"% %\"Hello\" in upper case% %first 2 characters of \"hello\"%\"", &["5 HELLO he"]);
+    gives("log \"%size of {_none::*} + 1 ? 5% %first element of {_none::*} ? \"-\"% %indices of {_none::*} ? \"-\"%\"", &["1 - -"]);
     gives("set {_l::*} to split \"a,b,c\" at \",\"\nlog \"%{_l::*}% %size of {_l::*}% %join {_l::*} with \"-\"%\"", &["a, b and c 3 a-b-c"]);
     gives("log \"%max(1, 5, 3)% %floor(2.7)% %round(2.5)% %min(4, 2)% %rounded up 1.2% %7 mod 4%\"", &["5 2 3 2 2 3"]);
     gives("log \"%5 minutes and 30 seconds% %1 day%\"", &["5 minutes and 30 seconds 1 day"]);
@@ -214,6 +215,32 @@ fn causes_and_effects() {
     let s = load_for_tests("d.sk", "on damage:\n\tstop\non damage of player:\n\tlog \"%victim% %damage%\"\non damage of zombie:\n\tlog \"zombie\"");
     s.triggers.iter().for_each(|t| drop(Shot::new().with("victim", crate::value::Value::Player(p)).with("damage", 3).run(t)));
     assert_eq!(LOG.take(), ["Alice 3"]);
+}
+/// What an event knows is a copy; these names must stand for the real thing, so that they can be changed.
+#[test]
+fn events_leave_what_can_be_changed() {
+    let code = "on right click:\n\tclear player's tool\n\tremove 1 from item amount of player's tool\non weather change to rain:\n\tset weather to clear\n\tif new weather is rain:\n\t\tstop";
+    assert_eq!(problems(code), Vec::<String>::new());
+}
+/// Arrows, eggs, boats and fish are items and entities.
+#[test]
+fn items_that_are_also_entities() {
+    let understood = |line: &str| {
+        let s = load_for_tests("both.sk", &format!("on death of player:\n\t{line}\n"));
+        assert!(s.problems.is_empty(), "{line}: {:?}", s.problems);
+        s.understood()
+    };
+    for line in [
+        "give attacker diamond", "add egg to attacker", "remove all arrows from victim's inventory", "remove cod from victim's inventory",
+        "if victim's inventory contains arrows:\n\t\tstop", "set slot 0 of victim to snowball", "if attacker's tool is egg:\n\t\tstop",
+    ] {
+        assert!(!understood(line).contains("entitytypes% [(in|of)"), "{line}");
+    }
+    for line in ["loop arrows:\n\t\tdelete loop-value", "kill arrows", "loop all chickens:\n\t\tkill loop-value", "set {_x::*} to all arrows"] {
+        assert!(understood(line).contains("entitytypes%"), "{line}");
+    }
+    assert!(understood("set all blocks between {a} and {b} to stone").contains("set [all] [the] blocks"));
+    assert!(understood("ban IP of victim").contains("IP(-| |)ban"));
 }
 /// Shows what isn't understood in scripts from elsewhere: `SCRIPTS=folder cargo test other_scripts -- --ignored --nocapture`
 #[test]

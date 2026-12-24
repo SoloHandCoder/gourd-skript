@@ -249,6 +249,8 @@ pub struct Parser<'a> {
     depth: u32,
     best: Option<(usize, String)>,
     quiet: u32,
+    /// This line is a loop, so `arrows` are all arrows.
+    looping: bool,
     pub problems: Vec<Problem>,
 }
 
@@ -389,6 +391,7 @@ impl<'a> Parser<'a> {
             depth: 0,
             best: None,
             quiet: 0,
+            looping: false,
             problems: vec![],
         }
     }
@@ -531,8 +534,21 @@ impl<'a> Parser<'a> {
         if let Some(e) = self.special(s, want) {
             return Some(e);
         }
+        // `name of player's tool ? "nothing"` is about the name, not about the tool
+        if s.contains(" ? ") {
+            if let Some(e) = self.choice(s, want) {
+                return Some(e);
+            }
+        }
         let input = Input::new(s.into());
         let low = s.to_lowercase();
+        // `give player arrow`: an item, and not all arrows in the world
+        if want.has(types::ITEM) && want.has(types::ENTITY) && names::entity(&low).is_some() && !(self.looping && low.ends_with('s')) {
+            let words = literals(s, want);
+            if matches!(words.first(), Some(Value::Item(_))) {
+                return Some(Rc::new(Expr::Lit(words)));
+            }
+        }
         for (row, pattern) in self.table.find_expressions(&low) {
             let def = &self.table.expressions[row];
             if !(def.like.is_some() || def.ty.fits(want)) {
@@ -1222,7 +1238,10 @@ impl<'a> Parser<'a> {
         }
         for (row, pattern) in self.table.find_sections(&low) {
             let def = &self.table.sections[row];
-            let Some(call) = self.row(&def.row, pattern, &input) else { continue };
+            self.looping = true;
+            let call = self.row(&def.row, pattern, &input);
+            self.looping = false;
+            let Some(call) = call else { continue };
             match def.section {
                 Section::If | Section::IfAll | Section::IfAny => return self.if_chain(nodes, at, ops),
                 Section::ElseIf | Section::ElseIfAll | Section::ElseIfAny | Section::Else | Section::Then => {

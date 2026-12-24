@@ -15,8 +15,9 @@ pub fn can_change(ty: Ty, mode: Mode, new: Option<Ty>) -> bool {
     let new = new.unwrap_or(ANY);
     match mode {
         Mode::Set => ty.has(BLOCK | LOC) && new.fits(ITEM) || ty.has(SLOT | INV) && new.fits(ITEM),
-        Mode::Add => ty.has(INV | PLAYER | SLOT) && new.fits(ITEM | NUM) || ty.has(PLAYER) && new.has(NUM),
-        Mode::Remove | Mode::RemoveAll => ty.has(INV | PLAYER | SLOT) && new.fits(ITEM | NUM),
+        // the attacker of an event is any entity, but mostly a player
+        Mode::Add => ty.has(INV | PLAYER | ENTITY | SLOT) && new.fits(ITEM | NUM) || ty.has(PLAYER) && new.has(NUM),
+        Mode::Remove | Mode::RemoveAll => ty.has(INV | PLAYER | ENTITY | SLOT) && new.fits(ITEM | NUM),
         Mode::Delete | Mode::Reset => ty.has(BLOCK | ENTITY | INV | SLOT | BAR),
     }
 }

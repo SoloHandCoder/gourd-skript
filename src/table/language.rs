@@ -49,7 +49,6 @@ pub fn sections(t: &mut Table) {
     t.note(&["{-name}"], "Global, but only in memory: it is gone when the server stops.", "set {-game running} to true");
     t.note(&["{name::%player%}"], "Names can contain expressions. A player in a name is saved with the unique id, so it still works after a name change.", "set {money::%player%} to 100");
     t.note(&["{list::*}"], "A list. Every value has an index: `{list::1}`, `{list::bob}`. Lists can be in lists: `{homes::%player%::*}`.", "add player to {members::*}");
-    t.control(&["set %objects% to %objects%"], "Changes a variable or something else that can be changed.", "set {money::%player%} to 100", Effect::Change(Mode::Set, 0, Some(1)));
     t.control(&["(add|give) %objects% to %objects%"], "Adds to a number, puts something at the end of a list, or gives items.", "add 5 to {points::%player%}", Effect::Change(Mode::Add, 1, Some(0)));
     t.control(&["increase %objects% by %objects%"], "Adds to a number.", "increase {points} by 5", Effect::Change(Mode::Add, 0, Some(1)));
     t.control(&["(give|award) %players% %objects%"], "Gives items or experience points.", "give player 5 diamonds", Effect::Change(Mode::Add, 0, Some(1)));
@@ -397,6 +396,8 @@ fn compares(c: &mut C, is: Is) -> bool {
 /// Rows that fit almost everything and so are tried last.
 pub fn last(t: &mut Table) {
     t.group("Variables");
+    // `set blocks between ... to stone` in one go is faster than block by block
+    t.control(&["set %objects% to %objects%"], "Changes a variable or something else that can be changed.", "set {money::%player%} to 100", Effect::Change(Mode::Set, 0, Some(1)));
     t.control(&["(delete|clear) %objects%"], "Deletes a variable, a list, a mob or a block, or empties an inventory.", "delete {homes::%player%::*}", Effect::Change(Mode::Delete, 0, None));
     t.group("If, loops and waiting");
     t.control(&["<.+> if <.+>"], "Does something only if a condition is true.", "give player diamond if player is op", Effect::DoIf);

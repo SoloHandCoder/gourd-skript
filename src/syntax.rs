@@ -371,27 +371,27 @@ impl Table {
 
 impl std::fmt::Debug for ExpressionDef {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "ExpressionDef")
+        write!(f, "ExpressionDef({:?})", self.row.patterns[0].source)
     }
 }
 impl std::fmt::Debug for EffectDef {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "EffectDef")
+        write!(f, "EffectDef({:?})", self.row.patterns[0].source)
     }
 }
 impl std::fmt::Debug for ConditionDef {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "ConditionDef")
+        write!(f, "ConditionDef({:?})", self.row.patterns[0].source)
     }
 }
 impl std::fmt::Debug for EventDef {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "EventDef")
+        write!(f, "EventDef({:?})", self.row.patterns[0].source)
     }
 }
 impl std::fmt::Debug for FunctionDef {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        write!(f, "FunctionDef")
+        write!(f, "FunctionDef({:?})", self.name)
     }
 }
 impl EffectDef {

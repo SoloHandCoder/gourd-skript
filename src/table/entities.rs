@@ -294,7 +294,8 @@ pub fn rows(t: &mut Table) {
         "if player's tool is a diamond sword:\n    send \"Nice sword\"",
         |c| {
             let slot = wear_slot(c);
-            c.entities(0).into_iter().filter_map(|e| equipment(e, slot)).collect::<Vec<_>>()
+            // `item of event-entity` is also what lies there
+            c.entities(0).into_iter().filter_map(|e| e.dropped_item().map(Value::from).or_else(|| equipment(e, slot))).collect::<Vec<_>>()
         },
     );
     t.property("type", "entities", KIND, "What kind of mob something is.", "send \"%type of target entity%\"", |v, _| v.entity().map(|e| Value::Kind(e.kind().as_str().into())));
