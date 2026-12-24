@@ -123,8 +123,13 @@ pub fn marked(s: &str) -> String {
                 out.push(c);
             }
             '&' | '§' if after.starts_with(|c: char| "0123456789abcdefklmnorABCDEFKLMNOR".contains(c)) => {
+                let code = after.as_bytes()[0].to_ascii_lowercase() as char;
+                // a reset also stops a gradient
+                if code == 'r' {
+                    out.push(GRADIENT_END);
+                }
                 out.push('§');
-                out.push(after.as_bytes()[0].to_ascii_lowercase() as char);
+                out.push(code);
                 rest = &after[1..];
                 continue;
             }
@@ -181,7 +186,7 @@ fn piece(s: &str) -> (&str, bool) {
     };
     (&s[..len], !matches!(first, '§' | OPEN | GRADIENT | GRADIENT_END | CLOSE | LITERAL))
 }
-/// Gives the letters of all gradients their colours. Styles go on, and a colour inside counts until `§r`.
+/// Gives the letters of all gradients their colours. Styles go on, and a colour inside counts until its closing tag.
 pub fn gradients(s: String) -> String {
     if !s.contains(GRADIENT) {
         return s.replace(GRADIENT_END, "");
@@ -275,7 +280,7 @@ fn tag_of(tag: &str, open: &mut bool) -> Option<String> {
     }
     let low = tag.to_lowercase();
     if let Some(s) = STYLES.iter().find(|s| s.0 == low) {
-        return Some(format!("§{}", s.1));
+        return Some(if s.1 == 'r' { format!("{GRADIENT_END}§r") } else { format!("§{}", s.1) });
     }
     if low == "newline" || low == "nl" || low == "br" {
         return Some("\n".into());
@@ -380,8 +385,11 @@ mod tests {
         assert_eq!(format("&l<gradient:#ff0000:#0000ff>abc</gradient>d"), "§l§#ff0000§la§#800080§lb§#0000ff§lc§r§ld");
         assert_eq!(format("<gradient:red:blue>a b"), "§#ff5555a §#5555ffb§r");
         assert_eq!(format("&a<gradient:#000000,#0000ff,#ffffff>abc</gradient>&bd"), "§a§#000000a§#0000ffb§#ffffffc§r§a§bd");
-        // a style from here on, and a colour of its own until the reset
-        assert_eq!(format("<gradient:#000000:#000003>a&lb&cc&rd</gradient>"), "§#000000a§#000001§lb§cc§r§#000003d§r");
+        // a style from here on, and a colour of its own until its end
+        assert_eq!(format("<gradient:#000000:#000003>a&lb<red>c</red>d</gradient>"), "§#000000a§#000001§lb§cc§r§#000003d§r");
+        // a reset stops it, also with what counted before
+        assert_eq!(format("&a&l<gradient:#000000:#000001>ab&rcd"), "§a§l§#000000§la§#000001§lb§r§a§l§rcd");
+        assert_eq!(format("<rainbow>a<reset>b</rainbow>c&r"), "§#ff5555a§r§rbc§r");
         // the start of a clickable part isn't text
         let t = format("<gradient:#000000:#000001>a<cmd:/x>b</cmd></gradient>");
         assert_eq!(t, "§#000000a\u{E000}{\"command\":\"/x\"}\u{E001}§#000001b\u{E002}§r");

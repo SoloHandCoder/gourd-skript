@@ -2423,7 +2423,7 @@ Example:
 broadcast "<gold>Hello &lworld"
 ```
 
-**Lets the colour change from letter to letter, between two or more colours. What is put in with % gets it, too. Write styles such as &l in front**
+**Lets the colour change from letter to letter, between two or more colours. It stops at `</gradient>` or `</rainbow>`, at &r and at the end of the text. What is put in with % gets it, too. Write styles such as &l in front**
 
 ```
 <gradient:#ff8800:#ffee00>text</gradient>
