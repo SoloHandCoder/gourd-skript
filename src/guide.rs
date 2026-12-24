@@ -23,8 +23,9 @@ pub fn readable(p: &str) -> String {
             }
         }
         // `down:` before a choice is a mark for the code
-        let word = rest.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(0);
-        let at_start = out.is_empty() || out.ends_with(['(', '[', '|', ' ']);
+        let spaces = out.ends_with(['(', '|']);
+        let word = rest.find(|c: char| !(c.is_ascii_alphanumeric() || spaces && c == ' ')).unwrap_or(0);
+        let at_start = out.is_empty() || out.ends_with(['(', '[', '|', ' ', ']']);
         if at_start && rest[word..].starts_with(':') && !rest[word..].starts_with("::") {
             rest = &rest[word + 1..];
             continue;
@@ -36,7 +37,7 @@ pub fn readable(p: &str) -> String {
         out.push(c);
         rest = &rest[c.len_utf8()..];
     }
-    for (a, b) in [("[ ]", " "), ("(-| )", " "), ("[(-| )]", " "), ("[-]", ""), ("[( |-)]", " "), ("  ", " ")] {
+    for (a, b) in [("[ ]", " "), ("(-| )", " "), ("[(-| )]", " "), ("[-]", ""), ("[( |-)]", " "), ("( effect)", "effect"), ("  ", " ")] {
         out = out.replace(a, b);
     }
     out.trim().to_owned()
@@ -132,6 +133,8 @@ fn guide_is_up_to_date() {
 fn guide_is_readable() {
     assert_eq!(readable("[the] (nearest|closest) %*entitytype% [[relative] to %-entity%]"), "[the] (nearest|closest) %entitytype% [[relative] to %entity%]");
     assert_eq!(readable("(down:round[ed] down|up:round[ed] up) %numbers%"), "(round[ed] down|round[ed] up) %numbers%");
+    assert_eq!(readable("(north east:north[ ]east|north:north) x"), "(north east|north) x");
+    assert_eq!(readable("%objects%[ ]not:!=[ ]%objects%"), "%objects% != %objects%");
     assert_eq!(readable("%items% {is} [a] white[ ]list"), "%items% is [a] white list");
 }
 /// Scripts in the texts work.

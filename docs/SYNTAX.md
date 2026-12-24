@@ -2165,7 +2165,7 @@ set {_id} to random uuid
 **Understands a text as something else. Not set if that is not possible**
 
 ```
-%texts% parsed as [a[n]] ((number|integer|int|num)|player|(item|itemtype|item type|block)|(timespan|time span)|location|boolean|colo[u]r|entity entity type|game mode|world)
+%texts% parsed as [a[n]] ((number|integer|int|num)|player|(item|itemtype|item type|block)|(timespan|time span)|location|boolean|colo[u]r|entity type|game mode|world)
 ```
 
 Example:
@@ -5046,7 +5046,7 @@ send script name
 **Lets lightning strike. With `effect` it hurts nobody**
 
 ```
-(strike|create) lightning ( effect) [%direction% %locations%]
+(strike|create) lightning effect [%direction% %locations%]
 (strike|create) lightning [%direction% %locations%]
 ```
 
@@ -5483,7 +5483,7 @@ if player is within 5 blocks of {spawn}:
 **Where something is, from a place or from where someone looks**
 
 ```
-[%number% [(block|met(er|re))[s]] [to the]] (north (north[ ]east)|north (north[ ]west)|south (south[ ]east)|south (south[ ]west)|north|south|east|west)[ward[s]|ern|erly] [of]
+[%number% [(block|met(er|re))[s]] [to the]] ((north[ ]east)|(north[ ]west)|(south[ ]east)|(south[ ]west)|north|south|east|west)[ward[s]|ern|erly] [of]
 [%number% [(block|met(er|re))[s]]] ((above|over|up[ward[s]])|(below|under[neath]|beneath|down[ward[s]]))
 [%number% [(block|met(er|re))[s]]] [horizontal[ly]] ((in front [of]|forward[s])|(behind|backward[s])|([to the] left [of])|([to the] right [of]))
 (at|in|on|to)
@@ -5786,7 +5786,7 @@ if {_x} < 10:
 %objects% (is|are) neither [equal to] %objects%
 %objects% (isn't|is not|aren't|are not|was not|wasn't) [equal to|the same as|one of] %objects%
 %objects% (is|are|was|were|will be) [equal to|the same as|one of] %objects%
-%objects% not:!= %objects%
+%objects% != %objects%
 %objects% (==|=) %objects%
 ```
 
