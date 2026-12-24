@@ -1405,6 +1405,68 @@ Example:
 send "Hi" to (all players where [input is sneaking])
 ```
 
+**Every value becomes something else. `input` is the value, `input index` its place in the list**
+
+```
+%objects% (transformed using|transformed with) [<value>]
+```
+
+Example:
+
+```skript
+set {_double::*} to {_x::*} transformed using [input * 2]
+```
+
+**Makes one value out of a list. `reduced value` is what came out so far, `input` the next value**
+
+```
+%objects% (reduced with|reduced to|reduced by) [<value>]
+```
+
+Example:
+
+```skript
+set {_sum} to {_x::*} reduced with [reduced value + input]
+```
+
+**Changes every value of a list variable; the indices stay**
+
+```
+transform %objects% (using|with) <value>
+```
+
+Example:
+
+```skript
+transform {prices::*} using input * 1.1
+```
+
+**Keeps only the values in a list variable that fit the conditions below**
+
+```
+filter %objects% to match [(any|all)]:
+```
+
+Example:
+
+```skript
+filter {_x::*} to match all:
+	input is a number
+	input > 5
+```
+
+**Sorts a list variable by something else than the values themselves**
+
+```
+sort %objects% [in (ascending|descending) order] (by|based on) <value>
+```
+
+Example:
+
+```skript
+sort {_players::*} in descending order by {kills::%input%}
+```
+
 **The second is used if the first isn't set**
 
 ```
@@ -1673,6 +1735,55 @@ Example:
 send "Hi" to all players except player
 ```
 
+**Where a value is in a list**
+
+```
+[the] [(first|last|all)] ind(ex|ices) of [the] value %objects% in %objects%
+```
+
+Example:
+
+```skript
+send "%all indices of the value 5 in {list::*}%"
+```
+
+**How many values a list has, together with those in the lists inside it**
+
+```
+[the] recursive (size|amount|number) of %objects%
+```
+
+Example:
+
+```skript
+send "%recursive size of {homes::*}%"
+```
+
+**Sorted by the alphabet**
+
+```
+alphabetically sorted %objects%
+```
+
+Example:
+
+```skript
+loop alphabetically sorted {names::*}:
+	send loop-value
+```
+
+**Yes becomes no**
+
+```
+[the] (inverse|opposite)[s] of %booleans%
+```
+
+Example:
+
+```skript
+set {pvp} to the inverse of {pvp}
+```
+
 **For conditions: one of them is enough**
 
 ```
@@ -1723,7 +1834,8 @@ chance of 20%:
 **Can it be divided without a rest?**
 
 ```
-%numbers% is [evenly] divisible by %number%
+%numbers% is [evenly] divisible by %number% [with [a] tolerance [of] %number%]
+%numbers% can be [evenly] divided by %number% [with [a] tolerance [of] %number%]
 ```
 
 Example:
@@ -2463,17 +2575,30 @@ Example:
 send player's name in uppercase
 ```
 
-**Every word starts with a big letter**
+**Every word starts with a big letter. With `strict` all other letters become small**
 
 ```
 %texts% in [(lenient|strict)] (proper|title) case
-(proper|title) case %texts%
+[(lenient|strict)] (proper|title) case %texts%
 ```
 
 Example:
 
 ```skript
 send "hello world" in title case
+```
+
+**Words written together, as programmers do: helloWorld, HelloWorld, hello_world or hello-world**
+
+```
+%texts% in [(lenient|strict)] (camel|pascal) case
+%texts% in [(lower|upper|capital|screaming screaming)] (snake|kebab) case
+```
+
+Example:
+
+```skript
+send "hello world" in snake case
 ```
 
 **A part of a text, by the numbers of its letters**
@@ -2585,16 +2710,80 @@ Example:
 send reversed text "abc"
 ```
 
-**A letter by chance**
+**Letters by chance**
 
 ```
-[a] random (character|letter) (from|between) %text% (to|and) %text%
+[a] random [alphanumeric] (character|letter) (from|between) %text% (to|and) %text%
+%number% random [alphanumeric] (character|letter)s (from|between) %text% (to|and) %text%
 ```
 
 Example:
 
 ```skript
-send random character from "a" to "z"
+send "%join 5 random characters between "a" and "z"%"
+```
+
+**The number of the first letter in Unicode**
+
+```
+[the] code( point| position) of %text%
+%text%'[s] code( point| position)
+```
+
+Example:
+
+```skript
+send "%codepoint of "A"%"
+```
+
+**The letter with a number in Unicode**
+
+```
+character (from|at|with) code( point| position) %number%
+```
+
+Example:
+
+```skript
+send character from codepoint 65
+```
+
+**A colour as six letters and digits**
+
+```
+[the] hex[adecimal] code of %colors%
+%colors%'[s] hex[adecimal] code
+```
+
+Example:
+
+```skript
+send "<#%hex code of rgb(100, 10, 10)%>dark red"
+```
+
+**A colour from its code, with or without #**
+
+```
+[the] colo[u]r[s] (from|of) hex[adecimal] code[s] %texts%
+```
+
+Example:
+
+```skript
+set {_c} to color from hex code "#FFBBA7"
+```
+
+**How much of a colour is in another, from 0 to 255**
+
+```
+%colors%'[s] (red|green|blue) (value|component)
+[the] (red|green|blue) (value|component) of %colors%
+```
+
+Example:
+
+```skript
+send "%red value of rgb(100, 0, 50)%"
 ```
 
 **A new unique id**
@@ -2798,6 +2987,7 @@ loop 3 times:
 (loop|for [each]) %object%[,] %object% in %objects%
 for index %object%, value %object% in %objects%
 for key %object%, value %object% in %objects%
+(loop|for [each]) (key|index) %object% and value %object% in %objects%
 ```
 
 Example:
@@ -3388,6 +3578,18 @@ Example:
 
 ```skript
 open book player's tool to player
+```
+
+**Ends sounds**
+
+```
+stop [playing] (all sound[s]|sound[s] %texts%) [[in] [the] %text% category] [(from playing to|for) %players%]
+```
+
+Example:
+
+```skript
+stop sound "block.chest.open" for player
 ```
 
 ## Side board and tab list
@@ -4466,7 +4668,7 @@ poison player for 5 seconds
 **Ends poison**
 
 ```
-(cure|unpoison) %entities%
+(cure|unpoison) %entities% [(from|of) poison]
 ```
 
 Example:
@@ -4517,7 +4719,8 @@ silence last spawned entity
 
 ```
 (enable|disable) gravity (of|for) %entities%
-set gravity of %entities% to (true|false)
+set gravity of %entities% to (true|on|(false|off))
+set gravity of %entities% (on|off)
 ```
 
 Example:
@@ -5382,19 +5585,6 @@ if block below player is solid:
 
 ### Blocks: values
 
-**What a block would drop, with a tool or the bare hand**
-
-```
-[(all [[of] the]|the)] drops of %blocks% [(using|with) %item%]
-%blocks%'[s] drops [(using|with) %item%]
-```
-
-Example:
-
-```skript
-give player drops of target block using diamond pickaxe
-```
-
 **All blocks up to the sky or down to the bottom of the world**
 
 ```
@@ -5700,6 +5890,18 @@ Example:
 save worlds
 ```
 
+**The same as the command /skript**
+
+```
+(reload|(enable|load)|(disable|unload)) [the] s(k|c)ript[s] [file[s]] [named] %texts%
+```
+
+Example:
+
+```skript
+reload script "shop"
+```
+
 **Stops the server**
 
 ```
@@ -5739,6 +5941,19 @@ Example:
 ```skript
 if it is raining:
 	send "Take an umbrella"
+```
+
+**Is a script on?**
+
+```
+[the] script[s] [%texts%] is loaded
+```
+
+Example:
+
+```skript
+if script "shop" is loaded:
+	send "Type /shop"
 ```
 
 ### Worlds, time and weather: values
@@ -5819,6 +6034,45 @@ Example:
 
 ```skript
 set weather to rain
+```
+
+**What kind of world it is: normal, nether or the end**
+
+```
+[the] (environment|dimension) of %worlds%
+%worlds%'[s] (environment|dimension)
+```
+
+Example:
+
+```skript
+if environment of player's world is "nether":
+	send "Hot"
+```
+
+**How high the water stands**
+
+```
+[the] sea level (of|in) %worlds%
+%worlds%'[s] sea level
+```
+
+Example:
+
+```skript
+send sea level in player's world
+```
+
+**The names of all scripts that are on**
+
+```
+[(all [[of] the]|the)] [loaded] scripts
+```
+
+Example:
+
+```skript
+send "%scripts%"
 ```
 
 **How many ticks the server makes in a second; 20 is good**
@@ -5955,6 +6209,18 @@ Example:
 push player along vector(0, 1, 0) with speed 2
 ```
 
+**Turns vectors in variables**
+
+```
+rotate %vectors% around %vector% by %number% [degrees]
+```
+
+Example:
+
+```skript
+rotate {_v} around vector(0, 1, 0) by 45
+```
+
 ### Vectors: values
 
 **Three numbers for a direction with a length**
@@ -6079,6 +6345,69 @@ Example:
 
 ```skript
 send y component of {_v}
+```
+
+**The length multiplied with itself**
+
+```
+[the] squared length[s] of %vectors%
+%vectors%'[s] squared length[s]
+```
+
+Example:
+
+```skript
+send squared length of {_v}
+```
+
+**A vector from a distance and one or two angles**
+
+```
+[a] [new] (cylindrical|spherical) vector [(from|with)] [radius] %number%, [yaw] %number%(,[ and]| and) [(height|pitch)] %number%
+```
+
+Example:
+
+```skript
+loop integers from 0 to 35:
+	set {_v} to cylindrical vector radius 2, yaw loop-value * 10, height 1
+```
+
+**The part of a vector that goes the way of another**
+
+```
+[the] vect[or] projection [of] %vector% on[to] %vector%
+```
+
+Example:
+
+```skript
+set {_p} to vector projection of {_a} onto {_b}
+```
+
+**The place that a vector means**
+
+```
+%vector% to location in %world% [with yaw %number% and pitch %number%]
+location (from|of) %vector% in %world% [with yaw %number% and pitch %number%]
+```
+
+Example:
+
+```skript
+teleport player to location of {_v} in player's world
+```
+
+**A vector turned around another**
+
+```
+%vectors% rotated around %vector% by %number% [degrees]
+```
+
+Example:
+
+```skript
+set {_v} to {_v} rotated around vector(1, 1, 1) by 45
 ```
 
 **A direction by chance**
@@ -6440,6 +6769,19 @@ Example:
 set {_m} to midpoint between {a} and {b}
 ```
 
+**The same place, looking somewhere else**
+
+```
+%locations% with yaw %number% [and pitch %number%]
+%locations% with pitch %number%
+```
+
+Example:
+
+```skript
+teleport player to player's location with yaw 0 and pitch 0
+```
+
 **How high a place is**
 
 ```
@@ -6464,6 +6806,19 @@ Example:
 
 ```skript
 send player's facing
+```
+
+**What a block would drop, with a tool or the bare hand**
+
+```
+[(all [[of] the]|the)] drops of %blocks% [(using|with) %item%]
+%blocks%'[s] drops [(using|with) %item%]
+```
+
+Example:
+
+```skript
+give player drops of target block using diamond pickaxe
 ```
 
 ## Comparing

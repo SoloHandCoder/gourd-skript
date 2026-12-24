@@ -150,6 +150,16 @@ fn signs(t: &mut Table) {
     });
 }
 
+/// A vector turned around another by some degrees.
+fn turned(v: Pos, axis: Pos, degrees: f64) -> Pos {
+    if dot(axis, axis) == 0.0 {
+        return v;
+    }
+    let k = direction_to(Pos::default(), axis);
+    let (s, co) = degrees.to_radians().sin_cos();
+    let cross = Pos::new(k.y * v.z - k.z * v.y, k.z * v.x - k.x * v.z, k.x * v.y - k.y * v.x);
+    v * co + cross * s + k * (dot(k, v) * (1.0 - co))
+}
 pub fn rows(t: &mut Table) {
     places(t);
     blocks(t);
@@ -248,6 +258,11 @@ fn places(t: &mut Table) {
         let (a, b) = (c.location(0)?, c.location(1)?);
         (a.world == b.world).then(|| Location { pos: (a.pos + b.pos) * 0.5, ..a })
     });
+    t.expression(&["%locations% with yaw %-number% [and pitch %-number%]", "%locations% with pitch %-number%"], LOC, Many::As(0), "The same place, looking somewhere else.", "teleport player to player's location with yaw 0 and pitch 0", |c| {
+        let (yaw, pitch) = if c.pattern() == 1 { (None, c.num(1)) } else { (c.num(1), c.num(2)) };
+        let all = c.locations(0).into_iter();
+        all.map(|l| Value::Loc(Location { yaw: yaw.map_or(l.yaw, |n| n as f32), pitch: pitch.map_or(l.pitch, |n| n as f32), ..l })).collect::<Vec<_>>()
+    });
     t.property("(altitude|height)", "locations", NUM, "How high a place is.", "send player's altitude", |v, _| v.location().map(|l| l.pos.y));
     t.property("[horizontal] facing", "entities", TEXT, "The direction someone looks: north, east, south or west.", "send player's facing", |v, _| {
         let yaw = v.location()?.yaw.rem_euclid(360.0);
@@ -278,7 +293,6 @@ fn moved(c: &mut C, v: &Value, l: Location) {
 }
 
 fn blocks(t: &mut Table) {
-    t.group("Blocks");
     t.expression(&["[(all [[of] the]|the)] drops of %blocks% [(using|with) %-item%]", "%blocks%'[s] drops [(using|with) %-item%]"], ITEM, Many::Many, "What a block would drop, with a tool or the bare hand.", "give player drops of target block using diamond pickaxe", loot);
     t.group("Blocks");
     t.expression(&["[(all [[of] the]|the)] blocks (up:above|down:(below|under)) %location%"], BLOCK, Many::Many, "All blocks up to the sky or down to the bottom of the world.", "loop blocks above player:\n    if loop-block is not air:\n        send \"There is a roof\"\n        stop loop", |c| {
@@ -457,6 +471,28 @@ fn worlds(t: &mut Table) {
         Some(())
     });
     t.effect(&["save [[the] world[s]] [%-worlds%]"], "Writes the worlds to the disk.", "save worlds", |_| run_command("save-all"));
+    t.expression(&["[the] (environment|dimension) of %worlds%", "%worlds%'[s] (environment|dimension)"], TEXT, Many::As(0), "What kind of world it is: normal, nether or the end.", "if environment of player's world is \"nether\":\n    send \"Hot\"", |c| {
+        let name = |w: World| match w {
+            w if w == gourd_plugin::nether() => "nether",
+            w if w == gourd_plugin::the_end() => "the end",
+            _ => "normal",
+        };
+        c.vals(0).iter().filter_map(|v| if let Value::World(w) = v { Some(name(*w)) } else { None }).collect::<Vec<_>>()
+    });
+    t.expression(&["[the] sea level (of|in) %worlds%", "%worlds%'[s] sea level"], NUM, Many::As(0), "How high the water stands.", "send sea level in player's world", |c| {
+        c.vals(0).iter().filter_map(|v| if let Value::World(w) = v { Some(if *w == overworld() { 63.0 } else if *w == gourd_plugin::nether() { 32.0 } else { 0.0 }) } else { None }).collect::<Vec<_>>()
+    });
+    t.check(&["[the] script[s] [%-texts%] {is} loaded"], "Is a script on?", "if script \"shop\" is loaded:\n    send \"Type /shop\"", |v, _| {
+        let name = v.show().to_lowercase();
+        crate::script::scripts().iter().any(|s| s.name.to_lowercase().trim_end_matches(".sk") == name.trim_end_matches(".sk"))
+    });
+    t.expression(&["[(all [[of] the]|the)] [loaded] scripts"], TEXT, Many::Many, "The names of all scripts that are on.", "send \"%scripts%\"", |_| crate::script::scripts().iter().map(|s| s.name.clone()).collect::<Vec<_>>());
+    t.effect(&["(reload|enable:(enable|load)|disable:(disable|unload)) [the] s(k|c)ript[s] [file[s]] [named] %texts%"], "The same as the command /skript.", "reload script \"shop\"", |c| {
+        let what = if c.tag("enable") { "enable" } else if c.tag("disable") { "disable" } else { "reload" };
+        // a name can't bring in another command
+        let fine = |n: &&Rc<str>| !n.is_empty() && !n.chars().any(char::is_control);
+        c.texts(0).iter().filter(fine).for_each(|n| run_command(format!("skript {what} {n}")));
+    });
     t.effect(&["(stop|shut[ ]down) [the] server"], "Stops the server.", "stop the server", |_| run_command("stop"));
     t.expression(&["[the] (tps|ticks per second)"], NUM, Many::One, "How many ticks the server makes in a second; 20 is good.", "send \"TPS: %tps%\"", |_| server::tps());
     t.expression(&["[the] minecraft[( |-)]version"], TEXT, Many::One, "The version of the game.", "send minecraft version", |_| server::VERSION);
@@ -559,6 +595,35 @@ fn vector_rows(t: &mut Table) {
         Some((dot(a, b) / (a.length() * b.length())).clamp(-1.0, 1.0).acos().to_degrees())
     });
     t.expression(&["[the] (x:x|y:y|z:z) [component] of %vectors%", "%vectors%'[s] (x:x|y:y|z:z) [component]"], NUM, Many::As(0), "One number of a vector.", "send y component of {_v}", |c| vectors(c, 0).into_iter().map(|v| if c.tag("x") { v.x } else if c.tag("y") { v.y } else { v.z }).collect::<Vec<_>>());
+    t.expression(&["[the] squared length[s] of %vectors%", "%vectors%'[s] squared length[s]"], NUM, Many::As(0), "The length multiplied with itself.", "send squared length of {_v}", |c| vectors(c, 0).into_iter().map(|v| dot(v, v)).collect::<Vec<_>>());
+    t.expression(&["[a] [new] (round:cylindrical|spherical) vector [(from|with)] [radius] %number%, [yaw] %number%(,[ and]| and) [(height|pitch)] %number%"], VECTOR, Many::One, "A vector from a distance and one or two angles.", "loop integers from 0 to 35:\n    set {_v} to cylindrical vector radius 2, yaw loop-value * 10, height 1", |c| {
+        let (r, yaw, last) = (c.num(0)?, c.num(1)?, c.num(2)?);
+        if c.tag("round") {
+            let (s, co) = yaw.to_radians().sin_cos();
+            return Some(Pos::new(r * co, last, r * s));
+        }
+        Some(Location { world: overworld(), pos: Pos::default(), yaw: yaw as f32, pitch: last as f32 }.direction() * r)
+    });
+    t.expression(&["[the] vect[or] projection [of] %vector% on[to] %vector%"], VECTOR, Many::One, "The part of a vector that goes the way of another.", "set {_p} to vector projection of {_a} onto {_b}", |c| {
+        let (a, b) = (vector(c, 0)?, vector(c, 1)?);
+        let l = dot(b, b);
+        Some(if l == 0.0 { Pos::default() } else { b * (dot(a, b) / l) })
+    });
+    t.expression(&["%vector% to location in %world% [with yaw %-number% and pitch %-number%]", "location (from|of) %vector% in %world% [with yaw %-number% and pitch %-number%]"], LOC, Many::One, "The place that a vector means.", "teleport player to location of {_v} in player's world", |c| {
+        let Some(Value::World(world)) = c.one(1) else { return None };
+        Some(Value::Loc(Location { world, pos: vector(c, 0)?, yaw: c.num(2).unwrap_or(0.0) as f32, pitch: c.num(3).unwrap_or(0.0) as f32 }))
+    });
+    t.effect(&["rotate %vectors% around %vector% by %number% [degrees]"], "Turns vectors in variables.", "rotate {_v} around vector(0, 1, 0) by 45", |c| {
+        let (axis, n) = (vector(c, 1)?, c.num(2)?);
+        let new = vectors(c, 0).into_iter().map(|v| Value::Vector(turned(v, axis, n))).collect();
+        let e = c.expr(0)?;
+        c.run.change_to(Mode::Set, &e, new, true);
+        Some(())
+    });
+    t.expression(&["%vectors% rotated around %vector% by %number% [degrees]"], VECTOR, Many::As(0), "A vector turned around another.", "set {_v} to {_v} rotated around vector(1, 1, 1) by 45", |c| {
+        let (Some(axis), Some(n)) = (vector(c, 1), c.num(2)) else { return vec![] };
+        vectors(c, 0).into_iter().map(|v| turned(v, axis, n)).collect()
+    });
     t.expression(&["[a] random vector"], VECTOR, Many::One, "A direction by chance.", "push player along random vector", |_| {
         let r = || crate::host::random_f64() * 2.0 - 1.0;
         direction_to(Pos::default(), Pos::new(r(), r(), r()))

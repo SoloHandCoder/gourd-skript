@@ -10,6 +10,8 @@ mod players;
 mod text;
 mod world;
 
+pub use language::order;
+
 use crate::syntax::Table;
 
 pub fn table() -> Table {

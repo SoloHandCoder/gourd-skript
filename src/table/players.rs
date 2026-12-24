@@ -209,6 +209,17 @@ fn chat(t: &mut Table) {
         Some(())
     });
 
+    t.effect(&["stop [playing] (all:all sound[s]|sound[s] %-texts%) [[in] [the] %-text% category] [(from playing to|for) %players%]"], "Ends sounds.", "stop sound \"block.chest.open\" for player", |c| {
+        let what: Vec<String> = if c.tag("all") {
+            vec!["*".into()]
+        } else {
+            c.texts(0).iter().filter_map(|s| crate::names::sound(s)).map(|s| s.to_string()).collect()
+        };
+        let place = c.text(1).filter(|t| t.chars().all(|c| c.is_ascii_alphabetic())).map_or("*".into(), |t| t.to_lowercase());
+        for p in c.players(2) {
+            what.iter().for_each(|w| run_command(if w == "*" && place == "*" { format!("stopsound {}", p.name()) } else { format!("stopsound {} {place} {w}", p.name()).trim_end_matches(" *").to_owned() }));
+        }
+    });
     t.group("Clickable text");
     t.note(&["<link:https://example.com>text", "<cmd:/spawn>text", "<sgt:/msg >text", "<copy:text>text", "<tooltip:text>text"], "Opens a page, runs a command, writes something into the chat bar, copies, or shows text under the mouse. It lasts until the next such tag or `</link>`, `</cmd>` and so on.", "send \"<cmd:/spawn><tooltip:&7Click me>&a[Go to spawn]\"");
 }

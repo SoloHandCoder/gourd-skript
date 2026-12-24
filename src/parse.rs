@@ -268,7 +268,9 @@ pub fn ty_of(e: &Expr) -> Ty {
         Expr::Choose(_, a, b) | Expr::Else(a, b) => ty_of(a) | ty_of(b),
         Expr::Test(_) => types::BOOL,
         Expr::Where(e, _) => ty_of(e),
-        Expr::Input | Expr::Last(_) => ANY,
+        Expr::Map(_, e) => ty_of(e),
+        Expr::InputIndex => types::TEXT,
+        Expr::Input | Expr::Last(_) | Expr::Reduced | Expr::Reduce(..) => ANY,
     }
 }
 pub fn is_many(e: &Expr) -> bool {
@@ -282,7 +284,7 @@ pub fn is_many(e: &Expr) -> bool {
             Many::As(n) => call.args.get(n).is_some_and(|a| a.as_ref().is_some_and(|a| is_many(a))),
         },
         Expr::Event(_, _, m) | Expr::Arg(_, _, m) | Expr::Function(_, _, _, m) | Expr::As(_, _, m) => *m,
-        Expr::Args(_) | Expr::Where(..) => true,
+        Expr::Args(_) | Expr::Where(..) | Expr::Map(..) => true,
         Expr::BuiltIn(d, _) => d.many,
         Expr::Choose(_, a, b) | Expr::Else(a, b) => is_many(a) || is_many(b),
         _ => false,
@@ -735,8 +737,26 @@ impl<'a> Parser<'a> {
         if let Some(e) = self.known(low, want) {
             return Some(e);
         }
-        if low == "input" && !self.input.is_empty() {
-            return Some(Rc::new(Expr::Input));
+        if !self.input.is_empty() {
+            let e = match low {
+                "input" => Some(Expr::Input),
+                "input index" => Some(Expr::InputIndex),
+                "reduced value" | "folded value" => Some(Expr::Reduced),
+                _ => None,
+            };
+            if let Some(e) = e {
+                return Some(Rc::new(e));
+            }
+            // `number input`
+            if let Some((t, many)) = low.strip_suffix(" input").and_then(types::by_name) {
+                return Some(Rc::new(Expr::As(Rc::new(Expr::Input), t, many)));
+            }
+        }
+        const MAPS: [&str; 5] = [" transformed using ", " transformed with ", " reduced to ", " reduced with ", " reduced by "];
+        if let Some((at, w)) = outside(s, &MAPS).last() {
+            let list = self.expr(&s[..*at], ANY)?;
+            let new = self.with_input(ty_of(&list), &s[at + w.len()..])?;
+            return Some(Rc::new(if w.starts_with(" t") { Expr::Map(list, new) } else { Expr::Reduce(list, new) }));
         }
         if let Some(c) = low.strip_prefix("whether ").and_then(|c| self.cond(&s[s.len() - c.len()..])) {
             return Some(Rc::new(Expr::Test(Box::new(c))));
@@ -753,6 +773,41 @@ impl<'a> Parser<'a> {
             return Some(Rc::new(Expr::Where(list, Box::new(c?))));
         }
         self.function(s)
+    }
+    /// Something that may contain `input`, with or without brackets around it.
+    fn with_input(&mut self, ty: Ty, s: &str) -> Option<Rc<Expr>> {
+        let s = s.trim();
+        let s = s.strip_prefix('[').and_then(|s| s.strip_suffix(']')).unwrap_or(s);
+        self.input.push(ty);
+        let memo = std::mem::take(&mut self.memo);
+        let e = self.expr(s, ANY);
+        self.memo = memo;
+        self.input.pop();
+        e
+    }
+    /// `transform`, `filter` and `sort ... by`, which say something about every value of a list. True if it was one of them.
+    fn list_effect(&mut self, s: &str, ops: &mut Vec<(Op, u32)>) -> bool {
+        let low = s.to_lowercase();
+        let (words, start): (&[&'static str], _) = match low.split_once(' ') {
+            Some(("transform", _)) => (&[" using ", " with "], 10),
+            Some(("sort", _)) => (&[" by ", " based on "], 5),
+            _ => return false,
+        };
+        let Some((at, w)) = outside(s, words).first().copied().filter(|a| a.0 > start) else { return false };
+        let mut list = s[start..at].trim();
+        let mut down = false;
+        for (order, d) in [(" in ascending order", false), (" in descending order", true)] {
+            if let Some(l) = low[start..at].strip_suffix(order) {
+                (list, down) = (&list[..l.len()], d);
+            }
+        }
+        let Some(list) = self.expr(list, ANY).filter(|l| matches!(&**l, Expr::Var(v) if v.list)) else {
+            self.wrong(600, || "only a list variable such as {list::*} fits there".into());
+            return false;
+        };
+        let Some(new) = self.with_input(ANY, &s[at + w.len()..]) else { return false };
+        self.push(ops, if start == 5 { Op::Sort(list, new, down) } else { Op::Transform(list, new) });
+        true
     }
     fn known(&self, low: &str, want: Ty) -> Option<Rc<Expr>> {
         let bare = low.strip_prefix("event-").or(low.strip_prefix("event "));
@@ -1054,6 +1109,9 @@ impl<'a> Parser<'a> {
                 return;
             }
         }
+        if self.list_effect(s, ops) {
+            return;
+        }
         if let Some(e) = cant {
             return self.problem(e, None);
         }
@@ -1275,6 +1333,29 @@ impl<'a> Parser<'a> {
             self.made.pop();
             let end = ops.len();
             fails.into_iter().chain(s.into_iter().flat_map(|s| s.exits)).for_each(|f| Self::aim(ops, f, end));
+            return at + 1;
+        }
+        // `filter {list::*} to match:` with conditions below
+        let ends = [(" to match any", true), (" to match all", false), (" to match", false)];
+        if let Some((list, any)) = ends.iter().find_map(|(e, any)| Some((low.strip_prefix("filter ")?.strip_suffix(e)?, *any))) {
+            let list = self.expr(&n.text[7..7 + list.len()], ANY);
+            let Some(list) = list.filter(|l| matches!(&**l, Expr::Var(v) if v.list)) else {
+                self.problem("only a list variable such as {list::*} can be filtered", None);
+                return at + 1;
+            };
+            self.input.push(ANY);
+            self.memo.clear();
+            let mut all = vec![];
+            for n in &n.children {
+                self.start(n.line);
+                match self.cond(&n.text) {
+                    Some(c) => all.push(c),
+                    None => self.not_understood("this condition", &n.text),
+                }
+            }
+            self.input.pop();
+            self.memo.clear();
+            self.push(ops, Op::Filter(list, if any { Cond::Any(all) } else { Cond::All(all) }));
             return at + 1;
         }
         // a condition with a colon is an if

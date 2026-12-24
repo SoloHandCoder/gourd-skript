@@ -41,6 +41,14 @@ pub enum Expr {
     Where(Rc<Expr>, Box<Cond>),
     /// The value a `where` looks at.
     Input,
+    /// Where that value is in its list.
+    InputIndex,
+    /// `{list::*} transformed using [input + 1]`
+    Map(Rc<Expr>, Rc<Expr>),
+    /// `{list::*} reduced with [reduced value + input]`
+    Reduce(Rc<Expr>, Rc<Expr>),
+    /// What a `reduced with` has so far.
+    Reduced,
     /// What the last effect of a kind made.
     Last(&'static str),
     /// Turned into this type.
@@ -103,6 +111,12 @@ pub enum Op {
     Wait(Rc<Expr>),
     /// Runs what comes next after this time, and goes on at that place at once.
     Later(Rc<Expr>, usize),
+    /// Every value of a list becomes something else.
+    Transform(Rc<Expr>, Rc<Expr>),
+    /// Only values that fit stay in a list.
+    Filter(Rc<Expr>, Cond),
+    /// Sorts a list by something, the biggest first if true.
+    Sort(Rc<Expr>, Rc<Expr>, bool),
     /// Checks every tick, until the longest time is over.
     WaitUntil(Cond, Option<Rc<Expr>>, bool),
     Return(Option<Rc<Expr>>),
@@ -201,7 +215,8 @@ pub struct Run {
     loops: Vec<Loop>,
     until: Option<u64>,
     result: Vals,
-    input: Vec<Value>,
+    input: Vec<(Rc<str>, Value)>,
+    reduced: Vec<Value>,
 }
 
 /// How long all scripts together can run without a break, in milliseconds. After two seconds Gourd would stop the plugin.
@@ -291,7 +306,7 @@ impl Run {
         self.code.script.clone()
     }
     pub fn new(code: &Rc<Code>, event: Rc<Event>) -> Self {
-        Self { event, locals: Vars::default(), code: code.clone(), at: 0, loops: vec![], until: None, result: Vals::new(), input: vec![] }
+        Self { event, locals: Vars::default(), code: code.clone(), at: 0, loops: vec![], until: None, result: Vals::new(), input: vec![], reduced: vec![] }
     }
     pub fn place(&self) -> String {
         let line = self.code.ops.get(self.at.saturating_sub(1)).map_or(0, |o| o.1);
@@ -347,6 +362,35 @@ impl Run {
                     self.sleep((ms as u64 / 50).max(1));
                     return Vals::new();
                 }
+                Op::Transform(list, new) => {
+                    let Expr::Var(var) = &**list else { continue };
+                    for v in self.pairs(var) {
+                        if let Some(new) = self.with_input(&v, |r| r.one(new)) {
+                            self.set_in_list(var, &v.0, new);
+                        }
+                    }
+                }
+                Op::Filter(list, cond) => {
+                    let Expr::Var(var) = &**list else { continue };
+                    for v in self.pairs(var) {
+                        if !self.with_input(&v, |r| r.test(cond)) {
+                            if let Some(name) = self.var_name(var) {
+                                self.vars(var.local, |s| s.set(&format!("{name}::{}", v.0), None));
+                            }
+                        }
+                    }
+                }
+                Op::Sort(list, by, down) => {
+                    let all = self.indexed(list);
+                    let mut all: Vec<_> = all.into_iter().map(|v| (self.with_input(&v, |r| r.one(by)), v.1)).collect();
+                    // what has no value to sort by comes last
+                    all.sort_by(|a, b| match (&a.0, &b.0) {
+                        (Some(a), Some(b)) if *down => crate::table::order(b, a),
+                        (Some(a), Some(b)) => crate::table::order(a, b),
+                        (a, b) => b.is_some().cmp(&a.is_some()),
+                    });
+                    self.change_to(Mode::Set, list, all.into_iter().map(|v| v.1).collect(), true);
+                }
                 Op::Later(time, end) => {
                     let ms = if let Some(Value::Span(s)) = self.one(time) { s } else { 0 };
                     self.copy().sleep((ms as u64 / 50).max(1));
@@ -396,10 +440,17 @@ impl Run {
             self.code.what
         ));
     }
+    fn with_input<T>(&mut self, v: &(Rc<str>, Value), f: impl FnOnce(&mut Run) -> T) -> T {
+        work(1);
+        self.input.push(v.clone());
+        let r = f(self);
+        self.input.pop();
+        r
+    }
     /// The same script at the same place, with variables of its own. Loops only know their current value.
     fn copy(&self) -> Run {
         let one = |l: &Loop| Loop { items: Items::Count(0), index: l.index.clone(), value: l.value.clone(), count: l.count, previous: l.previous.clone(), next: Some(None) };
-        Run { event: self.event.clone(), locals: self.locals.clone(), code: self.code.clone(), at: self.at, loops: self.loops.iter().map(one).collect(), until: None, result: Vals::new(), input: vec![] }
+        Run { event: self.event.clone(), locals: self.locals.clone(), code: self.code.clone(), at: self.at, loops: self.loops.iter().map(one).collect(), until: None, result: Vals::new(), input: vec![], reduced: vec![] }
     }
     fn sleep(self, ticks: u64) {
         let id = WAIT_ID.get();
@@ -626,6 +677,15 @@ impl Run {
         let Some(name) = self.var_name(v) else { return vec![] };
         self.vars(v.local, |s| s.list(&name))
     }
+    pub fn pairs_of(&mut self, e: &Expr) -> Vec<(Rc<str>, Value)> {
+        self.indexed(e)
+    }
+    /// How many values a list and the lists in it have.
+    pub fn deep_size(&mut self, e: &Expr) -> usize {
+        let Expr::Var(v) = e else { return self.eval(e).len() };
+        let Some(name) = self.var_name(v) else { return 0 };
+        self.vars(v.local, |s| s.deep_size(&name))
+    }
     pub fn set_in_list(&mut self, v: &Var, index: &str, new: Value) {
         if let Some(name) = self.var_name(v) {
             self.vars(v.local, |s| s.set(&format!("{name}::{index}"), Some(new)));
@@ -750,18 +810,30 @@ impl Run {
             }
             Expr::Test(c) => smallvec![self.test(c).into()],
             Expr::Where(list, cond) => {
-                let mut out = Vals::new();
-                for v in self.eval(list) {
-                    self.input.push(v.clone());
-                    if self.test(cond) {
-                        out.push(v);
-                    }
-                    self.input.pop();
-                }
-                out
+                let all = self.indexed(list);
+                all.into_iter().filter(|v| self.with_input(v, |r| r.test(cond))).map(|v| v.1).collect()
             }
+            Expr::Map(list, new) => {
+                let all = self.indexed(list);
+                all.iter().flat_map(|v| self.with_input(v, |r| r.eval(new))).take(200_000).collect()
+            }
+            Expr::Reduce(list, new) => {
+                let mut all = self.indexed(list).into_iter();
+                let mut so_far = all.next().map(|v| v.1);
+                for v in all {
+                    self.reduced.extend(so_far.take());
+                    so_far = self.with_input(&v, |r| r.eval(new)).into_iter().next();
+                    self.reduced.pop();
+                    if so_far.is_none() {
+                        break;
+                    }
+                }
+                so_far.into_iter().collect()
+            }
+            Expr::Reduced => self.reduced.last().cloned().into_iter().collect(),
+            Expr::InputIndex => self.input.last().map(|v| Value::Text(v.0.clone())).into_iter().collect(),
             Expr::Last(what) => last(what).into_iter().collect(),
-            Expr::Input => self.input.last().cloned().into_iter().collect(),
+            Expr::Input => self.input.last().map(|v| v.1.clone()).into_iter().collect(),
             Expr::As(e, ty, many) => {
                 let mut v: Vals = self.eval(e).iter().filter_map(|v| v.to(*ty)).collect();
                 if !many {

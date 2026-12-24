@@ -32,9 +32,15 @@ fn problems(source: &str) -> Vec<String> {
     load_for_tests("test.sk", source).problems.iter().map(|p| format!("{}: {} ({})", p.line, p.text, p.hint.clone().unwrap_or_default())).collect()
 }
 
-const WRAPPERS: [&str; 16] = [
+/// Without warnings, which keep nothing from running.
+fn mistakes(source: &str) -> Vec<String> {
+    let s = load_for_tests("test.sk", source);
+    s.problems.iter().filter(|p| !p.warning).map(|p| format!("{}: {} ({})", p.line, p.text, p.hint.clone().unwrap_or_default())).collect()
+}
+
+const WRAPPERS: [&str; 17] = [
     "on right click:", "on damage of player:", "on death:", "on chat:", "on inventory click:", "on break:", "on load:", "on projectile hit:", "on join:", "on quit:", "on command:",
-    "on respawn:", "on explode:", "command /test [<text>] [<number>]:\n\ttrigger:", "on world change:", "on teleport:",
+    "on respawn:", "on explode:", "command /test [<text>] [<number>]:\n\ttrigger:", "on world change:", "command /test <player> <item> [<number>] [<text>]:\n\ttrigger:", "on teleport:",
 ];
 fn is_whole(example: &str) -> bool {
     let first = example.lines().next().unwrap_or("");
@@ -43,6 +49,9 @@ fn is_whole(example: &str) -> bool {
 }
 /// Loads a piece of a script in whatever event it works in.
 fn try_example(example: &str) -> Result<(), String> {
+    try_with(example, problems)
+}
+fn try_with(example: &str, problems: fn(&str) -> Vec<String>) -> Result<(), String> {
     if is_whole(example) {
         let p = problems(example);
         return if p.is_empty() { Ok(()) } else { Err(p.join("; ")) };
@@ -267,6 +276,24 @@ fn wait_section() {
     assert!(!bad.is_empty());
 }
 #[test]
+fn lists_with_input() {
+    gives("set {_x::*} to 3, 1 and 2\nlog \"%{_x::*} transformed using [input * 2]%\"\nlog \"%{_x::*} reduced with [reduced value + input]%\"", &["6, 2 and 4", "6"]);
+    gives("set {_x::a} to 3\nset {_x::b} to 8\ntransform {_x::*} using input + 1\nlog \"%{_x::a}% %{_x::b}%\"\nfilter {_x::*} to match:\n\tinput > 5\nlog \"%indices of {_x::*}% %{_x::*}%\"", &["4 9", "b 9"]);
+    gives("set {_x::*} to \"ccc\", \"a\" and \"bb\"\nsort {_x::*} by length of input\nlog \"%{_x::*}%\"\nsort {_x::*} in descending order by length of input\nlog \"%{_x::*}%\"", &["a, bb and ccc", "ccc, bb and a"]);
+    gives("set {_x::a} to 5\nset {_x::b} to 6\nset {_x::c} to 5\nlog \"%all indices of the value 5 in {_x::*}% %last index of the value 5 in {_x::*}%\"", &["a and c c"]);
+    gives("set {_x::a} to 5\nset {_x::b::c} to 6\nset {_x::b::d} to 6\nlog \"%recursive size of {_x::*}%\"", &["3"]);
+    gives("loop key {_i} and value {_v} in {_x::*}:\n\tlog \"no\"\nset {_x::k} to 4\nloop key {_i} and value {_v} in {_x::*}:\n\tlog \"%{_i}% %{_v}%\"", &["k 4"]);
+    // `input` only means something inside
+    assert!(!problems("on load:\n\ttransform {_x} using input\n").is_empty() && !problems("on load:\n\tset {_x} to input\n").is_empty());
+}
+#[test]
+fn words_and_colours() {
+    gives("log \"%\"hello big world\" in camel case% %\"hello big world\" in pascal case% %\"Hello big\" in upper snake case% %\"a b\" in kebab case% %\"hELLO wORLD\" in strict proper case%\"", &["helloBigWorld HelloBigWorld HELLO_BIG a-b Hello World"]);
+    gives("log \"%hex code of rgb(255, 0, 10)% %red value of color from hex code \"#0AFFFF\"% %codepoint of \"A\"% %character from codepoint 66%\"", &["FF000A 10 65 B"]);
+    gives("log \"%size of (5 random characters between \"a\" and \"c\")%\"", &["5"]);
+    gives("set {_v} to vector(1, 0, 0)\nrotate {_v} around vector(0, 1, 0) by 90\nlog \"%rounded z of {_v}% %squared length of vector(1, 2, 2)% %vector projection of vector(3, 4, 0) onto vector(1, 0, 0)%\"", &["-1 9 x: 3, y: 0, z: 0"]);
+}
+#[test]
 fn tags() {
     gives(
         "set {_t} to item tag \"swords\"\nlog \"%{_t}%\"\nif diamond sword is tagged with {_t}:\n\tlog \"yes\"\nif stone is tagged with \"swords\":\n\tlog \"no\"\nif tag \"nothing such\" is not set:\n\tlog \"none\"",
@@ -361,7 +388,7 @@ fn other_pieces() {
     let (mut bad, mut n) = (0, 0);
     for p in all.split('\u{2}').filter_map(|p| p.split_once('\u{1}')) {
         n += 1;
-        if let Err(e) = try_example(p.1) {
+        if let Err(e) = try_with(p.1, mistakes) {
             bad += 1;
             println!("## {}\n{}\n   -> {}", p.0, p.1, e.chars().take(200).collect::<String>());
         }

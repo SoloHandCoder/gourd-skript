@@ -64,6 +64,9 @@ impl Node {
     fn is_empty(&self) -> bool {
         self.value.is_none() && self.list.is_empty()
     }
+    fn size(&self) -> usize {
+        self.list.values().map(|n| n.value.is_some() as usize + n.size()).sum()
+    }
     fn find(&self, path: &str) -> Option<&Node> {
         path.split("::").try_fold(self, |n, p| n.list.get(&Key(p.into())))
     }
@@ -119,6 +122,10 @@ impl Vars {
         self.count = self.count.saturating_add_signed(change);
     }
     /// The values of a list with their indices, in order.
+    /// How many values a list and the lists in it have.
+    pub fn deep_size(&self, name: &str) -> usize {
+        self.root.find(name).map_or(0, Node::size)
+    }
     pub fn list(&self, name: &str) -> Vec<(Rc<str>, Value)> {
         let Some(n) = self.root.find(name) else { return vec![] };
         n.list.iter().filter_map(|(k, n)| Some((k.0.clone(), n.value.clone()?))).collect()

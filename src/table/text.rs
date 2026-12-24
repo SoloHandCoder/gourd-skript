@@ -9,6 +9,11 @@ use std::rc::Rc;
 fn each(c: &mut C, slot: usize, f: impl Fn(&str) -> String) -> Vec<String> {
     c.texts(slot).iter().map(|t| f(t)).collect()
 }
+fn big_start(w: &str, strict: bool) -> String {
+    let mut l = w.chars();
+    let first: String = l.next().into_iter().flat_map(char::to_uppercase).collect();
+    first + &if strict { l.as_str().to_lowercase() } else { l.as_str().to_owned() }
+}
 /// Places of letters, not of bytes.
 fn part(s: &str, from: i64, to: i64) -> String {
     let from = from.max(1) as usize - 1;
@@ -71,18 +76,48 @@ pub fn rows(t: &mut Table) {
         let up = c.tag("upper");
         each(c, 0, |t| if up { t.to_uppercase() } else { t.to_lowercase() })
     });
-    t.expression(&["%texts% in [(lenient|strict)] (proper|title)[ ]case", "(proper|title)[ ]case %texts%"], TEXT, Many::As(0), "Every word starts with a big letter.", "send \"hello world\" in title case", |c| {
-        each(c, 0, |t| {
-            let mut start = true;
-            t.chars()
-                .map(|ch| {
-                    let r = if start { ch.to_uppercase().next().unwrap_or(ch) } else { ch };
-                    start = ch.is_whitespace();
-                    r
-                })
-                .collect()
-        })
-    });
+    t.expression(
+        &["%texts% in [(lenient|strict:strict)] (proper|title)[ ]case", "[(lenient|strict:strict)] (proper|title)[ ]case %texts%"],
+        TEXT,
+        Many::As(0),
+        "Every word starts with a big letter. With `strict` all other letters become small.",
+        "send \"hello world\" in title case",
+        |c| {
+            let strict = c.tag("strict");
+            each(c, 0, |t| t.split_inclusive(char::is_whitespace).map(|w| big_start(w, strict)).collect())
+        },
+    );
+    t.expression(
+        &["%texts% in [(lenient|strict:strict)] (camel|pascal:pascal)[ ]case", "%texts% in [(lower:lower|upper:upper|capital:capital|screaming upper:screaming)] (snake:snake|kebab)[ ]case"],
+        TEXT,
+        Many::As(0),
+        "Words written together, as programmers do: helloWorld, HelloWorld, hello_world or hello-world.",
+        "send \"hello world\" in snake case",
+        |c| {
+            let (strict, pascal) = (c.tag("strict"), c.tag("pascal"));
+            let (lower, upper, between) = (c.tag("lower"), c.tag("upper") || c.tag("capital"), if c.tag("snake") { "_" } else { "-" });
+            if c.pattern() == 1 {
+                return each(c, 0, |t| {
+                    let t = t.split(' ').collect::<Vec<_>>().join(between);
+                    if lower { t.to_lowercase() } else if upper { t.to_uppercase() } else { t }
+                });
+            }
+            each(c, 0, |t| {
+                let words = t.split(' ').filter(|w| !w.is_empty()).enumerate();
+                words
+                    .map(|(n, w)| {
+                        if n > 0 || pascal {
+                            return big_start(w, strict);
+                        }
+                        let mut l = w.chars();
+                        let first: String = l.next().into_iter().flat_map(char::to_lowercase).collect();
+                        first + &if strict { l.as_str().to_lowercase() } else { l.as_str().to_owned() }
+                    })
+                    .collect()
+            })
+        },
+    );
+
     t.expression(&["[the] (part|sub[ ](text|string)) of %texts% (between|from) [(ind(ex|ices)|character[s])] %number% (and|to) [(index|character)] %number%"], TEXT, Many::As(0), "A part of a text, by the numbers of its letters.", "send substring of \"Hello\" from 2 to 4", |c| {
         let (a, b) = (c.num(1).unwrap_or(1.0) as i64, c.num(2).unwrap_or(0.0) as i64);
         each(c, 0, |t| part(t, a, b))
@@ -140,10 +175,40 @@ pub fn rows(t: &mut Table) {
     t.expression(&["(nl|new[ ]line|line[ ]break)"], TEXT, Many::One, "Goes on in the next line.", "broadcast \"first line%nl%second line\"", |_| "\n");
     t.expression(&["trimmed %texts%"], TEXT, Many::As(0), "Without spaces at the start and end.", "set {_x} to trimmed {_x}", |c| each(c, 0, |t| t.trim().to_owned()));
     t.expression(&["reversed text %text%"], TEXT, Many::One, "A text from the last to the first letter.", "send reversed text \"abc\"", |c| c.text(0).map(|t| t.chars().rev().collect::<String>()));
-    t.expression(&["[a] random (character|letter) (from|between) %text% (to|and) %text%"], TEXT, Many::One, "A letter by chance.", "send random character from \"a\" to \"z\"", |c| {
-        let (a, b) = (c.text(0)?.chars().next()? as i64, c.text(1)?.chars().next()? as i64);
-        char::from_u32(crate::host::random(a.min(b), a.max(b)) as u32).map(String::from)
+    t.expression(
+        &["[a] random [an:alphanumeric] (character|letter) (from|between) %text% (to|and) %text%", "%number% random [an:alphanumeric] (character|letter)s (from|between) %text% (to|and) %text%"],
+        TEXT,
+        Many::Many,
+        "Letters by chance.",
+        "send \"%join 5 random characters between \"a\" and \"z\"%\"",
+        |c| {
+            let (n, at) = if c.pattern() == 1 { (c.int(0).unwrap_or(0).clamp(0, 10_000), 1) } else { (1, 0) };
+            let end = |s: Option<Rc<str>>| s.and_then(|s| s.chars().next()).map(|c| c as u32);
+            let (Some(a), Some(b)) = (end(c.text(at)), end(c.text(at + 1))) else { return vec![] };
+            let an = c.tag("an");
+            let all: Vec<char> = (a.min(b)..=a.max(b)).filter_map(char::from_u32).filter(|c| !an || c.is_ascii_alphanumeric()).collect();
+            if all.is_empty() {
+                return vec![];
+            }
+            (0..n).map(|_| all[crate::host::random(0, all.len() as i64 - 1) as usize].to_string()).collect()
+        },
+    )
+    .many = Many::Unknown;
+    t.expression(&["[the] code([ ]point| position) of %text%", "%text%'[s] code([ ]point| position)"], NUM, Many::One, "The number of the first letter in Unicode.", "send \"%codepoint of \"A\"%\"", |c| c.text(0)?.chars().next().map(|c| c as u32 as f64));
+    t.expression(&["character (from|at|with) code([ ]point| position) %number%"], TEXT, Many::One, "The letter with a number in Unicode.", "send character from codepoint 65", |c| char::from_u32(c.num(0)? as u32).map(String::from));
+    t.expression(&["[the] hex[adecimal] code of %colors%", "%colors%'[s] hex[adecimal] code"], TEXT, Many::As(0), "A colour as six letters and digits.", "send \"<#%hex code of rgb(100, 10, 10)%>dark red\"", |c| {
+        c.vals(0).iter().filter_map(|v| if let Value::Color(rgb) = v { Some(format!("{rgb:06X}")) } else { None }).collect::<Vec<_>>()
     });
+    t.expression(&["[the] colo[u]r[s] (from|of) hex[adecimal] code[s] %texts%"], COLOR, Many::As(0), "A colour from its code, with or without #.", "set {_c} to color from hex code \"#FFBBA7\"", |c| {
+        // eight digits begin with how solid it is
+        let rgb = |t: &Rc<str>| u32::from_str_radix(t.trim_start_matches('#'), 16).ok().map(|n| Value::Color(n & 0xff_ffff));
+        c.texts(0).iter().filter_map(rgb).collect::<Vec<_>>()
+    });
+    t.expression(&["%colors%'[s] (red:red|green:green|blue) (value|component)", "[the] (red:red|green:green|blue) (value|component) of %colors%"], NUM, Many::As(0), "How much of a colour is in another, from 0 to 255.", "send \"%red value of rgb(100, 0, 50)%\"", |c| {
+        let shift = if c.tag("red") { 16 } else if c.tag("green") { 8 } else { 0 };
+        c.vals(0).iter().filter_map(|v| if let Value::Color(rgb) = v { Some((rgb >> shift & 0xff) as f64) } else { None }).collect::<Vec<_>>()
+    });
+
     t.expression(&["[a] random uuid"], TEXT, Many::One, "A new unique id.", "set {_id} to random uuid", |_| {
         let r = || crate::host::random(0, u32::MAX as i64) as u64;
         crate::value::uuid_text(&format!("{:08x}{:04x}4{:03x}a{:03x}{:08x}{:04x}", r(), r() & 0xffff, r() & 0xfff, r() & 0xfff, r(), r() & 0xffff))

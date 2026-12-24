@@ -234,7 +234,7 @@ pub fn rows(t: &mut Table) {
         let time = c.ticks(1).unwrap_or(300);
         c.entities(0).iter().for_each(|e| e.effect("poison", 1, gourd_plugin::ticks(time)));
     });
-    t.effect(&["(cure|unpoison) %entities%"], "Ends poison.", "cure player", |c| c.entities(0).iter().for_each(|e| e.remove_effect("poison")));
+    t.effect(&["(cure|unpoison) %entities% [(from|of) poison]"], "Ends poison.", "cure player", |c| c.entities(0).iter().for_each(|e| e.remove_effect("poison")));
     t.effect(&["(make|turn) %entities% (invisible|not:visible)"], "Hides someone; armour can still be seen.", "make player invisible", |c| {
         let on = !c.tag("not");
         c.entities(0).iter().for_each(|e| e.set_invisible(on));
@@ -247,7 +247,7 @@ pub fn rows(t: &mut Table) {
         let on = !c.tag("not");
         c.entities(0).iter().for_each(|e| e.set_silent(on));
     });
-    t.effect(&["(enable|off:disable) gravity (of|for) %entities%", "set gravity of %entities% to (true|off:false)"], "Does it fall?", "disable gravity of last spawned entity", |c| {
+    t.effect(&["(enable|off:disable) gravity (of|for) %entities%", "set gravity of %entities% to (true|on|off:(false|off))", "set gravity of %entities% (on|off:off)"], "Does it fall?", "disable gravity of last spawned entity", |c| {
         let on = !c.tag("off");
         c.entities(0).iter().for_each(|e| e.set_gravity(on));
     });

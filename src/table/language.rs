@@ -20,7 +20,7 @@ pub fn sections(t: &mut Table) {
     t.section(&["else"], Section::Else, "Runs if nothing before was true.", "if {_x} is 1:\n    send \"one\"\nelse:\n    send \"something else\"");
     t.section(&["then [run]"], Section::Then, "What to do if the conditions of the `if any:` or `if all:` before are true.", "if any:\n    player is op\n    player has permission \"vip\"\nthen:\n    send \"Welcome\"");
     t.section(&["loop %number% time[s]"], Section::Times, "Repeats something. `loop-number` is the number of the round.", "loop 3 times:\n    send \"Round %loop-number%\"");
-    t.section(&["(loop|for [each]) %object%[,] %object% in %objects%", "for index %object%, value %object% in %objects%", "for key %object%, value %object% in %objects%"], Section::ForPair, "Goes through a list and puts index and value into variables.", "for {_index}, {_value} in {list::*}:\n    send \"%{_index}% = %{_value}%\"");
+    t.section(&["(loop|for [each]) %object%[,] %object% in %objects%", "for index %object%, value %object% in %objects%", "for key %object%, value %object% in %objects%", "(loop|for [each]) (key|index) %object% and value %object% in %objects%"], Section::ForPair, "Goes through a list and puts index and value into variables.", "for {_index}, {_value} in {list::*}:\n    send \"%{_index}% = %{_value}%\"");
     t.section(&["(loop|for) [each] %object% in %objects%", "for [each] value %object% in %objects%"], Section::ForEach, "Goes through a list and puts each value into a variable.", "for each {_player} in all players:\n    heal {_player}");
     t.section(&["loop %objects%"], Section::Loop, "Goes through players, numbers, blocks or a list. Inside, `loop-value` is the current one; `loop-player`, `loop-block` and so on work too, `loop-index` is the place in a list. With loops inside each other, `loop-value-1` belongs to the outer one.", "loop all players:\n    send \"Hi %loop-player%\" to loop-player");
     t.section(&["do while <.+>"], Section::DoWhile, "Like `while`, but runs at least once.", "do while {_x} < 5:\n    add 1 to {_x}");
@@ -82,7 +82,8 @@ fn copy(c: &mut C) -> Option<()> {
     }
     Some(())
 }
-fn order(a: &Value, b: &Value) -> Ordering {
+/// Which of two values comes first in a sorted list.
+pub fn order(a: &Value, b: &Value) -> Ordering {
     match (a, b) {
         (Value::Text(a), Value::Text(b)) => crate::vars::natural(&a.to_lowercase(), &b.to_lowercase()),
         _ => compare(a, b).unwrap_or_else(|| crate::vars::natural(&a.show(), &b.show())),
@@ -253,6 +254,32 @@ pub fn rows(t: &mut Table) {
     })
     .like(0);
     t.note(&["%objects% where [<condition>]"], "Only the values that fit. `input` is the value that is looked at.", "send \"Hi\" to (all players where [input is sneaking])");
+    t.note(&["%objects% (transformed using|transformed with) [<value>]"], "Every value becomes something else. `input` is the value, `input index` its place in the list.", "set {_double::*} to {_x::*} transformed using [input * 2]");
+    t.note(&["%objects% (reduced with|reduced to|reduced by) [<value>]"], "Makes one value out of a list. `reduced value` is what came out so far, `input` the next value.", "set {_sum} to {_x::*} reduced with [reduced value + input]");
+    t.note(&["transform %objects% (using|with) <value>"], "Changes every value of a list variable; the indices stay.", "transform {prices::*} using input * 1.1");
+    t.note(&["filter %objects% to match [(any|all)]:"], "Keeps only the values in a list variable that fit the conditions below.", "filter {_x::*} to match all:\n    input is a number\n    input > 5");
+    t.note(&["sort %objects% [in (ascending|descending) order] (by|based on) <value>"], "Sorts a list variable by something else than the values themselves.", "sort {_players::*} in descending order by {kills::%input%}");
+    t.expression(&["[the] [(first|last:last|all:all)] ind(ex|all:ices) of [the] value %objects% in %~objects%"], TEXT, Many::Unknown, "Where a value is in a list.", "send \"%all indices of the value 5 in {list::*}%\"", |c| {
+        let what = c.vals(0);
+        let Some(e) = c.expr(1) else { return vec![] };
+        let mut found: Vec<_> = c.run.pairs_of(&e).into_iter().filter(|v| what.iter().any(|w| equal(w, &v.1) == Some(true))).map(|v| v.0).collect();
+        if c.tag("last") {
+            found = found.pop().into_iter().collect();
+        } else if !c.tag("all") {
+            found.truncate(1);
+        }
+        found
+    });
+    t.expression(&["[the] recursive (size|amount|number) of %objects%"], NUM, Many::One, "How many values a list has, together with those in the lists inside it.", "send \"%recursive size of {homes::*}%\"", |c| {
+        let e = c.expr(0)?;
+        Some(c.run.deep_size(&e) as f64)
+    });
+    t.expression(&["alphabetically sorted %objects%"], ANY, Many::Many, "Sorted by the alphabet.", "loop alphabetically sorted {names::*}:\n    send loop-value", |c| {
+        let mut v = c.vals(0);
+        v.sort_by(|a, b| crate::vars::natural(&a.show().to_lowercase(), &b.show().to_lowercase()));
+        v
+    });
+    t.expression(&["[the] (inverse|opposite)[s] of %booleans%"], BOOL, Many::As(0), "Yes becomes no.", "set {pvp} to the inverse of {pvp}", |c| c.vals(0).iter().filter_map(|v| if let Value::Bool(b) = v { Some(!b) } else { None }).collect::<Vec<_>>());
     t.note(&["%objects% ? %objects%", "%objects% otherwise %objects%"], "The second is used if the first isn't set.", "send \"%{nick::%player%} ? player%\"");
     t.note(&["%objects% if <condition> else %objects%"], "One of two values.", "send \"on\" if {pvp} is true else \"off\"");
     t.note(&["whether <condition>"], "A condition as true or false.", "set {_sneaks} to whether player is sneaking");
@@ -371,9 +398,9 @@ pub fn rows(t: &mut Table) {
         let v = c.run.eval(&c.expr(0)?.clone());
         Some(nums(&v).into_iter().map(|n| Value::Num(f(n))).collect::<Vals>())
     });
-    t.check(&["%numbers% {is} [evenly] divisible by %number%"], "Can it be divided without a rest?", "if {_n} is divisible by 5:\n    send \"yes\"", |v, c| {
-        let d = c.num(1).unwrap_or(0.0);
-        v.num().is_some_and(|n| d != 0.0 && (n / d - (n / d).round()).abs() < 1e-9)
+    t.check(&["%numbers% {is} [evenly] divisible by %number% [with [a] tolerance [of] %-number%]", "%numbers% {can} be [evenly] divided by %number% [with [a] tolerance [of] %-number%]"], "Can it be divided without a rest?", "if {_n} is divisible by 5:\n    send \"yes\"", |v, c| {
+        let (d, most) = (c.num(1).unwrap_or(0.0), c.num(2).unwrap_or(1e-9).abs());
+        v.num().is_some_and(|n| d != 0.0 && (n / d - (n / d).round()).abs() <= most)
     });
 
     t.group("Time and dates");
