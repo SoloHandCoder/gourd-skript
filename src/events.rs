@@ -488,7 +488,10 @@ fn watch(p: Player) {
         s().with("new level", new.level).with("old level", old.level).fire(Source::Level);
     }
     if old.food != new.food {
-        s().with("new food level", new.food as f64 / 2.0).with("old food level", old.food as f64 / 2.0).fire(Source::Food);
+        s().with("new food level", new.food as f64 / 2.0).with("old food level", old.food as f64 / 2.0).fire(Source::Food).cancelled.then(|| {
+            p.set_food(old.food);
+            WIRING.with_borrow_mut(|w| w.before.get_mut(&p).map(|b| b.food = old.food));
+        });
     }
     let changed = old.place.world != new.place.world;
     if changed {

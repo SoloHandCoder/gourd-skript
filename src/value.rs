@@ -60,7 +60,6 @@ pub enum Inv {
 }
 #[derive(Debug)]
 pub struct MenuData {
-    pub id: u32,
     pub title: RefCell<Rc<str>>,
     pub items: RefCell<Vec<Item>>,
     pub viewers: RefCell<Vec<Player>>,
@@ -96,6 +95,10 @@ pub fn known_player(name: &str) -> Option<Player> {
         return player_from_uuid(name);
     }
     PLAYER_NAMES.with_borrow(|n| n.iter().find(|n| n.1.eq_ignore_ascii_case(name)).map(|n| *n.0))
+}
+/// Everyone who was here before.
+pub fn known_players() -> Vec<Player> {
+    PLAYER_NAMES.with_borrow(|n| n.keys().copied().collect())
 }
 /// The unique id with dashes.
 pub fn uuid_text(id: &str) -> String {

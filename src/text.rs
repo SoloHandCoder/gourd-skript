@@ -203,10 +203,6 @@ pub fn from_game(s: &str) -> String {
     }
     out
 }
-/// Text a player wrote, without the special characters of clickable text.
-pub fn clean(s: &str) -> String {
-    s.chars().filter(|c| !('\u{E000}'..='\u{E003}').contains(c) && *c != '§').collect()
-}
 /// Without colours and styles.
 pub fn uncolored(s: &str) -> String {
     let mut out = String::with_capacity(s.len());

@@ -507,10 +507,16 @@ impl<'a> Parser<'a> {
             }
         }
         if b[0] == b'"' && string_end(s, 0) == Some(s.len()) {
-            if !types::TEXT.fits(want) {
+            // "world" is the world of that name where only a world fits
+            let world = want.has(types::WORLD) && !want.has(types::TEXT);
+            if !types::TEXT.fits(want) && !world {
                 return None;
             }
             let parts = self.text(&s[1..s.len() - 1])?;
+            if world {
+                let def = self.table.expressions.iter().find(|e| e.ty == types::WORLD && e.row.patterns[0].slots.first().is_some_and(|s| s.ty == types::TEXT))?;
+                return Some(Rc::new(Expr::Call(def, Call { args: vec![Some(Rc::new(Expr::Text(parts)))], ..Call::default() })));
+            }
             return Some(Rc::new(Expr::Text(parts)));
         }
         if b[0] == b'{' && variable_end(s, 0) == Some(s.len()) {
@@ -832,7 +838,7 @@ impl<'a> Parser<'a> {
             ["args" | "arguments"] => usize::MAX,
             ["all" | "command", "args" | "arguments"] | ["all", "the", "args" | "arguments"] => usize::MAX,
             ["last", w] if arg(w) => self.args.len(),
-            [n, w] if arg(w) => ordinal(n)?,
+            [n, w] if arg(w) && ordinal(n).is_some() => ordinal(n)?,
             [w, n] if arg(w) => match n.parse::<usize>() {
                 Ok(n) => n,
                 Err(_) => {

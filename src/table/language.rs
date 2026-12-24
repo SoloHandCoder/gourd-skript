@@ -248,6 +248,16 @@ pub fn rows(t: &mut Table) {
         let (a, b) = (a.min(b), a.max(b));
         (0..n).map(|_| if c.tag("int") { host::random(a.ceil() as i64, b.floor() as i64) as f64 } else { a + host::random_f64() * (b - a) }).collect::<Vec<_>>()
     });
+    t.expression(&["%number% degree[s]", "%number% rad:radian[s]"], NUM, Many::One, "An angle. Everything here counts in degrees.", "set yaw of player to 90 degrees", |c| c.num(0).map(|n| if c.tag("rad") { n.to_degrees() } else { n }));
+    t.expression(&["[(all [[of] the]|the)] [an:alphanumeric] characters (between|from) %text% (and|to) %text%"], TEXT, Many::Many, "All letters from one to another.", "loop characters from \"a\" to \"f\":\n    send loop-value", |c| {
+        let end = |s: Option<Rc<str>>| s.and_then(|s| s.chars().next()).map(|c| c as u32);
+        let (Some(a), Some(b)) = (end(c.text(0)), end(c.text(1))) else { return vec![] };
+        let mut all: Vec<Rc<str>> = (a.min(b)..=a.max(b)).take(5000).filter_map(char::from_u32).filter(|ch| !c.tag("an") || ch.is_ascii_alphanumeric()).map(|ch| ch.to_string().into()).collect();
+        if a > b {
+            all.reverse();
+        }
+        all
+    });
     t.expression(&["[(all [[of] the]|the)] (numbers|integers|dec:decimals) (between|from) %number% (and|to) %number%"], NUM, Many::Many, "All whole numbers from one to another.", "loop integers from 1 to 10:\n    send \"%loop-value%\"", |c| {
         let (Some(a), Some(b)) = (c.num(0), c.num(1)) else { return vec![] };
         let (low, high) = (a.min(b).ceil(), a.max(b));
@@ -419,6 +429,10 @@ pub fn last(t: &mut Table) {
             })
         };
         !what.is_empty() && if or { what.iter().any(has) } else { what.iter().all(has) }
+    });
+    t.condition(&["[the] damage (was|is|not:(wasn't|was not|isn't|is not)) (caused by|done by) %damage causes%"], "Where the damage came from.", "on damage:\n    if damage was caused by fall:\n        cancel event", |c| {
+        let Some(have) = c.ev("damage cause") else { return false };
+        c.vals(0).iter().any(|w| equal(w, &have) == Some(true))
     });
     t.check(&["%objects% {is} (a|an) (number|text:text|text:string|player:player|item:item|block:block|location:location|entity:entity|boolean:boolean)"], "What kind of value is it?", "if {_x} is a number:\n    add 1 to {_x}", |v, c| {
         let kinds = [("text", TEXT), ("player", PLAYER), ("item", ITEM), ("block", BLOCK), ("location", LOC), ("entity", ENTITY | PLAYER), ("boolean", BOOL)];

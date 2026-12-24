@@ -192,9 +192,14 @@ pub fn rows(t: &mut Table) {
             }
         },
     );
+    t.effect(&["(remove|clear) %potion effect types% from [the] [active] potion effects (of|on) %entities%"], "Ends some effects.", "remove speed and night vision from the potion effects of player", |c| {
+        for e in c.entities(1) {
+            c.vals(0).iter().for_each(|v| if let Value::Effect(x) = v { e.remove_effect(&**x) });
+        }
+    });
     t.effect(&["(remove|clear|delete) [all [[of] the]] potion effects (from|of) %entities%", "(remove|clear|delete) [all [[of] the]] %entities%'[s] potion effects"], "Ends all effects.", "remove all potion effects from player", |c| c.entities(0).iter().for_each(|e| e.clear_effects()));
     t.condition(
-        &["%entities% {has} [the] [potion] [effect[s]] [of] %*potion effect types% [(effect|potion)]", "%entities% {has} [the] (potion|potion effect) [of] %potion effect types%"],
+        &["%entities% {has} [the] [potion] [effect[s]] [of] %*potion effect types% [(effect|potion)] [active]", "%entities% {has} [(the|a|an)] (potion|potion effect) [of] %potion effect types% [active]"],
         "Is a potion effect working on them?",
         "if player has night vision:\n    send \"You can see in the dark\"",
         |c| {
@@ -376,11 +381,16 @@ pub fn rows(t: &mut Table) {
         Some(())
     });
     t.effect(
-        &["(push|thrust|launch) %entities% [along] %direction% [(at|with) [a] (speed|velocity|force) [of] %-number%]", "(push|thrust|pull) %entities% (towards|away:away from) %location% [(at|with) [a] (speed|velocity|force) [of] %-number%]"],
+        &["(push|thrust|launch|knock[back]) [the] %entities% [(along|in)] %direction% [(at|with) [a] (speed|velocity|force) [of] %-number%]", "(push|thrust|pull) %entities% (towards|away:away from) %location% [(at|with) [a] (speed|velocity|force) [of] %-number%]", "(push|thrust|launch) [the] %entities% in [the] direction of [the] %entity/location% [(at|with) [a] (speed|velocity|force) [of] %-number%]"],
         "Gives a push. Speed 1 is a small jump.",
         "push player upwards with speed 1.5",
         |c| {
             let speed = c.num(2);
+            if c.pattern() == 2 {
+                let d = c.location(1)?.direction() * speed.unwrap_or(1.0);
+                c.entities(0).iter().for_each(|e| e.set_velocity(e.velocity() + d));
+                return Some(());
+            }
             if c.pattern() == 1 {
                 let to = c.location(1)?;
                 for e in c.entities(0) {

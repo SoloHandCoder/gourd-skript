@@ -69,7 +69,7 @@ pub fn rows(t: &mut Table) {
         let (new, old) = (c.ev("new level").and_then(|v| v.num()), c.ev("old level").and_then(|v| v.num()));
         !(c.tag("up") && new <= old || c.tag("down") && new >= old)
     });
-    t.event(&["[player] (food|hunger) (level|met(er|re)|bar) chang(e|ing)"], Source::Food, "player:player, new food level:number, old food level:number", "Someone eats or gets hungry. To stop hunger, set the food level back to 10.", "on food level change:\n    set food level of player to 10");
+    t.event(&["[player] (food|hunger) (level|met(er|re)|bar) chang(e|ing)"], Source::Food, "player:player, new food level:number, old food level:number", "Someone eats or gets hungry. Cancelling puts the food back.", "on food level change:\n    cancel event").cancellable();
     t.event(&["[player] world chang(e|ing)", "[player] chang(e|ing) world[s]"], Source::WorldChange, "player:player, past world|old world:world, new world:world", "Someone came into another world.", "on world change:\n    send \"You are in %player's world% now\"");
 
     t.group("Clicks, blocks and items");
@@ -135,7 +135,7 @@ pub fn rows(t: &mut Table) {
     t.event(&["[script] (unload|stop|disabl)(e|ing|ping|)"], Source::Unload, "", "This script is about to be reloaded or turned off, or the server stops.", "on unload:\n    broadcast \"Back soon\"");
     t.event(&["(server|skript) (start|load|enabl)(e|ing|)"], Source::ServerStart, "", "The server has started.", "on server start:\n    set {started} to now");
     t.event(&["(server|skript) (stop|unload|disabl)(e|ing|ping|)"], Source::ServerStop, "", "The server stops.", "on server stop:\n    log \"Good night\"");
-    t.event(&["every %timespan% [in [world[s]] %-worlds%]"], Source::Every, "world:world", "Again and again.", "every 5 minutes:\n    broadcast \"&eDon't forget to vote!\"");
+    t.event(&["every [real] %timespan% [in [world[s]] %-worlds%]"], Source::Every, "world:world", "Again and again.", "every 5 minutes:\n    broadcast \"&eDon't forget to vote!\"");
     t.event(&["at %time% real:(in real time|real time|(of|on) [the] server clock)", "at %time% [in [world[s]] %-worlds%]"], Source::At, "world:world", "At a time of day in the game, or in real life with `real time`.", "at 18:00:\n    broadcast \"The sun goes down\"");
     t.event(&["weather change [to %-weathertypes%]"], Source::Weather, "weather|new weather:weather type, world:world", "The weather changed.", "on weather change to rain:\n    broadcast \"It rains\"").filter(|c| c.fits(0, "weather"));
 
@@ -155,7 +155,7 @@ pub fn rows(t: &mut Table) {
     t.condition(&["[the] event {is} cancel[l]ed"], "Did a script cancel it before?", "if event is cancelled:\n    stop", |c| c.run.event.cancelled.get());
     t.effect(&["(cancel|clear|delete) [the] (drops|items) [of [the] [event-]block]"], "The broken block drops nothing.", "on break of stone:\n    cancel drops", |c| c.run.event.set("no drops", [Value::Bool(true)].into_iter().collect()));
     t.effect(&["(cancel|clear|delete) [the] (drops|items) of [the] (victim|dead|mob|entity|player)", "drop nothing"], "Someone who dies leaves nothing behind.", "on death of zombie:\n    drop nothing", |c| c.run.event.set("no drops", [Value::Bool(true)].into_iter().collect()));
-    t.effect(&["(keep [the] inventory|set keep inventory to true)", "keep [the] (items|drops|experience|xp)"], "A player who dies keeps items and experience.", "on death of player:\n    keep inventory", |c| c.run.event.set("keep", [Value::Bool(true)].into_iter().collect()));
+    t.effect(&["(keep [the] inventory|set keep inventory to true)", "keep [the] (items|drops|experience[s]|xp)", "keep [the] (inventory|items|drops) and [the] (experience[s]|xp)"], "A player who dies keeps items and experience.", "on death of player:\n    keep inventory", |c| c.run.event.set("keep", [Value::Bool(true)].into_iter().collect()));
     t.effect(&["(hide|clear|delete) [the] (join|quit|leave|death) message"], "Nobody sees the message.", "on join:\n    clear join message", |c| {
         for n in ["join message", "quit message", "death message"] {
             c.run.event.set(n, Default::default());

@@ -215,3 +215,34 @@ fn causes_and_effects() {
     s.triggers.iter().for_each(|t| drop(Shot::new().with("victim", crate::value::Value::Player(p)).with("damage", 3).run(t)));
     assert_eq!(LOG.take(), ["Alice 3"]);
 }
+/// Shows what isn't understood in scripts from elsewhere: `SCRIPTS=folder cargo test other_scripts -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn other_scripts() {
+    fn go(dir: &std::path::Path) {
+        for f in std::fs::read_dir(dir).unwrap().flatten().map(|f| f.path()) {
+            if f.is_dir() {
+                go(&f);
+            } else if f.extension().is_some_and(|e| e == "sk") {
+                let s = load_for_tests("other.sk", &String::from_utf8_lossy(&std::fs::read(&f).unwrap()));
+                println!("== {} {} mistakes", f.display(), s.problems.iter().filter(|p| !p.warning).count());
+                s.problems.iter().for_each(|p| println!("{}", crate::files::problem("", p)));
+            }
+        }
+    }
+    go(std::path::Path::new(&std::env::var("SCRIPTS").expect("a folder in SCRIPTS")));
+}
+#[test]
+#[ignore]
+fn other_pieces() {
+    let all = std::fs::read_to_string(std::env::var("PIECES").unwrap()).unwrap();
+    let (mut bad, mut n) = (0, 0);
+    for p in all.split('\u{2}').filter_map(|p| p.split_once('\u{1}')) {
+        n += 1;
+        if let Err(e) = try_example(p.1) {
+            bad += 1;
+            println!("## {}\n{}\n   -> {}", p.0, p.1, e.chars().take(200).collect::<String>());
+        }
+    }
+    println!("{bad} of {n}");
+}

@@ -892,17 +892,8 @@ impl C<'_> {
     pub fn say(&mut self, slot: usize) -> Option<String> {
         self.text(slot).map(|t| text::out(&t))
     }
-    pub fn bool(&mut self, slot: usize) -> Option<bool> {
-        match self.one(slot)? {
-            Value::Bool(b) => Some(b),
-            _ => None,
-        }
-    }
     pub fn players(&mut self, slot: usize) -> Vec<Player> {
         self.vals(slot).iter().filter_map(|v| if let Value::Player(p) = v { Some(*p) } else { v.entity()?.as_player() }).collect()
-    }
-    pub fn player(&mut self, slot: usize) -> Option<Player> {
-        self.players(slot).into_iter().next()
     }
     pub fn entities(&mut self, slot: usize) -> Vec<Entity> {
         self.vals(slot).iter().filter_map(Value::entity).collect()
@@ -961,13 +952,6 @@ impl C<'_> {
     /// A time as ticks.
     pub fn ticks(&mut self, slot: usize) -> Option<u32> {
         self.span(slot).map(|s| (s / 50).clamp(0, 2_000_000_000) as u32)
-    }
-    /// The word of a cause, sound, biome and so on.
-    pub fn word(&mut self, slot: usize) -> Option<Rc<str>> {
-        match self.one(slot)? {
-            Value::Word(_, w) | Value::Effect(w) | Value::Kind(w) | Value::Ench(w, _) => Some(w),
-            v => Some(v.show()),
-        }
     }
     pub fn ev(&self, name: &str) -> Option<Value> {
         self.run.event.one(name)

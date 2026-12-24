@@ -3,20 +3,18 @@ use crate::run::set_last;
 use crate::text::out;
 use crate::value::{Inv, MenuData, Value};
 use gourd_plugin::{Click, Item, Player};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
 thread_local! {
     static OPEN: RefCell<HashMap<Player, Rc<MenuData>>> = RefCell::default();
-    static IDS: Cell<u32> = const { Cell::new(0) };
     /// Slots that changed and must be sent.
     static CHANGED: RefCell<Vec<Rc<MenuData>>> = const { RefCell::new(vec![]) };
 }
 
 pub fn new(title: Rc<str>, rows: usize) -> Rc<MenuData> {
-    IDS.set(IDS.get() + 1);
-    let m = MenuData { id: IDS.get(), title: RefCell::new(title), items: RefCell::new(vec![Item::empty(); rows.clamp(1, 6) * 9]), viewers: RefCell::default() };
+    let m = MenuData { title: RefCell::new(title), items: RefCell::new(vec![Item::empty(); rows.clamp(1, 6) * 9]), viewers: RefCell::default() };
     let m = Rc::new(m);
     set_last("menu", Value::Inv(Inv::Menu(m.clone())));
     m

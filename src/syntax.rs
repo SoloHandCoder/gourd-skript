@@ -10,6 +10,7 @@ use crate::value::{IntoVals, Vals, Value};
 use std::collections::HashMap;
 
 /// What all rows have.
+#[cfg_attr(not(test), allow(dead_code))] // the guide needs the texts
 pub struct Row {
     pub patterns: Vec<Pattern>,
     pub doc: &'static str,
@@ -205,6 +206,7 @@ pub struct Table {
     section_index: Index,
 }
 /// A function that is always there, such as `max(1, 2)`.
+#[cfg_attr(not(test), allow(dead_code))] // the guide needs the texts
 pub struct FunctionDef {
     pub name: &'static str,
     /// As in a script: `a: number, b: number = 1`.

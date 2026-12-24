@@ -455,8 +455,8 @@ on level up:
 	send "&aLevel %new level%!"
 ```
 
-**Someone eats or gets hungry. To stop hunger, set the food level back to 10**  
-Knows `player`, `new food level`, `old food level`.
+**Someone eats or gets hungry. Cancelling puts the food back**  
+Knows `player`, `new food level`, `old food level`. Can be cancelled.
 
 ```
 [player] (food|hunger) (level|met(er|re)|bar) chang(e|ing)
@@ -466,7 +466,7 @@ Example:
 
 ```skript
 on food level change:
-	set food level of player to 10
+	cancel event
 ```
 
 **Someone came into another world**  
@@ -786,7 +786,7 @@ on server stop:
 Knows `event-world`.
 
 ```
-every %timespan% [in [world[s]] %worlds%]
+every [real] %timespan% [in [world[s]] %worlds%]
 ```
 
 Example:
@@ -1365,6 +1365,32 @@ Example:
 set {_lotto::*} to 6 random integers between 1 and 49
 ```
 
+**An angle. Everything here counts in degrees**
+
+```
+%number% degree[s]
+%number% radian[s]
+```
+
+Example:
+
+```skript
+set yaw of player to 90 degrees
+```
+
+**All letters from one to another**
+
+```
+[(all [[of] the]|the)] [alphanumeric] characters (between|from) %text% (and|to) %text%
+```
+
+Example:
+
+```skript
+loop characters from "a" to "f":
+	send loop-value
+```
+
 **All whole numbers from one to another**
 
 ```
@@ -1662,6 +1688,7 @@ give player iron pickaxe damaged by 100
 ```
 (skull|head) of %players/texts%
 %players%'[s] (skull|head)
+player (skull|head) of %players/texts%
 ```
 
 Example:
@@ -1711,7 +1738,7 @@ Example:
 set lore of player's tool to "&7Old" and "&7and rusty"
 ```
 
-**One line of the lore, the first is 1**
+**One line of the lore, the first is 1** (can be changed)
 
 ```
 [the] line %number% of [the] lore of %item%
@@ -2554,7 +2581,8 @@ on death of zombie:
 
 ```
 (keep [the] inventory|set keep inventory to true)
-keep [the] (items|drops|experience|xp)
+keep [the] (items|drops|experience[s]|xp)
+keep [the] (inventory|items|drops) and [the] (experience[s]|xp)
 ```
 
 Example:
@@ -2653,8 +2681,8 @@ send action bar "&a+5 coins" to player
 **Shows big text in the middle of the screen. Gourd always fades in and out in the same time**
 
 ```
-(send|show) [a] title %object% [with subtitle %object%] [to %players%] [for %timespan%] [with fade[ ]in %timespan%] [[and] [with] fade[ ]out %timespan%]
-(send|show) [a] title %object% [with subtitle %object%] for %timespan% to %players%
+(send|show) [a] title %object% [(with|and) subtitle %object%] [to %players%] [for %timespan%] [with fade[ ]in %timespan%] [[and] [with] fade[ ]out %timespan%]
+(send|show) [a] title %object% [(with|and) subtitle %object%] for %timespan% to %players%
 (send|show) [a] sub title %object% [to %players%] [for %timespan%] [with fade[ ]in %timespan%] [[and] [with] fade[ ]out %timespan%]
 ```
 
@@ -2695,6 +2723,7 @@ clear chat of player
 ```
 play sound[s] %texts/sounds% [(in|from) [the] <.+> category] [(at|with) volume %number%] [(and|at|with)] [pitch %number%] to %players%
 play sound[s] %texts/sounds% [(in|from) [the] <.+> category] [(at|with) volume %number%] [(and|at|with)] [pitch %number%] (at|for) %locations%
+play sound[s] %texts/sounds% [(at|with) volume %number%] [(and|at|with)] [pitch %number%] at %location% (for|to) %players%
 play sound[s] %texts/sounds% [with] [volume %number%] [and] [pitch %number%] [to %players%]
 ```
 
@@ -2727,7 +2756,7 @@ make player say "I am here"
 [execute] [the] %players/console% [to] (execute|run) [the] command[s] %texts%
 [execute] [the] %players/console% command[s] %texts%
 (execute|run) [the] command[s] %texts% as %players/console%
-force %players/console% to (execute|run) [the] command[s] %texts%
+(make|let|force) [the] %players/console% [to] (execute|run) [the] [command[s]] %texts%
 ```
 
 Example:
@@ -2873,6 +2902,19 @@ Example:
 set player list header of player to "&6My Server"
 ```
 
+**The same in other words** (can be changed)
+
+```
+[the] (footer|header) of %players%'[s] (tab|player) list
+%players%'[s] (tab|player) list'[s] (footer|header)
+```
+
+Example:
+
+```skript
+set the header of player's tab list to "&bHi"
+```
+
 **The name in the list of players** (can be changed)
 
 ```
@@ -3001,7 +3043,7 @@ set progress of {-bar} to 50
 **Fills the food bar**
 
 ```
-feed [the] %players% [by %number% [beef[s]]]
+feed [the] %players% [by %number% [beef[s]] [bar[s]]]
 ```
 
 Example:
@@ -3195,6 +3237,18 @@ Example:
 
 ```skript
 send "%player count% online"
+```
+
+**Everyone who was here before, also those online**
+
+```
+[(all [[of] the]|the)] offline players
+```
+
+Example:
+
+```skript
+send "%size of offline players% players have been here"
 ```
 
 **How many can be online, as the option max_players in plugins/skript/config.toml says**
@@ -3576,7 +3630,7 @@ unban "Notch"
 **Bans the address of someone**
 
 ```
-(IP(-| |)ban|ban IP[s] of) %players%
+(IP(-| |)ban|ban IP[s] of) %players% [(by reason of|because [of]|on account of|due to|with reason) %text%]
 ```
 
 Example:
@@ -3624,6 +3678,19 @@ Example:
 ```skript
 if player has permission "skript.vip":
 	send "VIP"
+```
+
+**Did a script ban them? Bans and pardons typed as commands aren't seen**
+
+```
+%texts/players% is banned
+```
+
+Example:
+
+```skript
+if player is banned:
+	send "How did you get in?"
 ```
 
 ## Mobs and health
@@ -3745,6 +3812,18 @@ Example:
 
 ```skript
 apply speed 2 to player for 30 seconds
+```
+
+**Ends some effects**
+
+```
+(remove|clear) %potion effect types% from [the] [active] potion effects (of|on) %entities%
+```
+
+Example:
+
+```skript
+remove speed and night vision from the potion effects of player
 ```
 
 **Ends all effects**
@@ -3902,8 +3981,8 @@ equip last spawned entity with diamond helmet and iron sword
 **Is a potion effect working on them?**
 
 ```
-%entities% has [the] [potion] [effect[s]] [of] %potion effect types% [(effect|potion)]
-%entities% has [the] (potion|potion effect) [of] %potion effect types%
+%entities% has [the] [potion] [effect[s]] [of] %potion effect types% [(effect|potion)] [active]
+%entities% has [(the|a|an)] (potion|potion effect) [of] %potion effect types% [active]
 ```
 
 Example:
@@ -4243,8 +4322,9 @@ teleport player to {home::%player%}
 **Gives a push. Speed 1 is a small jump**
 
 ```
-(push|thrust|launch) %entities% [along] %direction% [(at|with) [a] (speed|velocity|force) [of] %number%]
+(push|thrust|launch|knock[back]) [the] %entities% [(along|in)] %direction% [(at|with) [a] (speed|velocity|force) [of] %number%]
 (push|thrust|pull) %entities% (towards|away from) %location% [(at|with) [a] (speed|velocity|force) [of] %number%]
+(push|thrust|launch) [the] %entities% in [the] direction of [the] %entity/location% [(at|with) [a] (speed|velocity|force) [of] %number%]
 ```
 
 Example:
@@ -4400,7 +4480,7 @@ clear player's inventory
 [a] [new] chest inventory (named|with name) %text% [with %number% row[s]]
 [a] [new] chest inventory with %number% row[s] [(named|with name) %text%]
 [a] [new] chest inventory
-[a] virtual chest [inventory] (with size %number%|with %number% rows) (named|with name) %text%
+[a] [virtual] chest [inventory] (with size %number%|with %number% rows) (named|with name) %text%
 ```
 
 Example:
@@ -4572,6 +4652,21 @@ if block below player is solid:
 ```
 
 ### Blocks: values
+
+**All blocks up to the sky or down to the bottom of the world**
+
+```
+[(all [[of] the]|the)] blocks (above|(below|under)) %location%
+```
+
+Example:
+
+```skript
+loop blocks above player:
+	if loop-block is not air:
+		send "There is a roof"
+		stop loop
+```
 
 **The block at a place or next to it**
 
@@ -4753,6 +4848,8 @@ set difficulty of world "world" to hard
 ```
 set [the] gamerule %text% (of|in) %worlds% to %number/boolean/text%
 set [the] gamerule %text% to %number/boolean/text%
+set [the] gamerule <[a-zA-Z_]+> (of|in) %worlds% to %number/boolean/text%
+set [the] gamerule <[a-zA-Z_]+> to %number/boolean/text%
 ```
 
 Example:
@@ -5354,6 +5451,19 @@ if player is within {arena::1} and {arena::2}:
 	send "In the arena"
 ```
 
+**Is someone in one of these worlds?**
+
+```
+%locations/entities% is (in|within|inside [of]) %worlds%
+```
+
+Example:
+
+```skript
+if player is in world "world_nether":
+	send "Hot here"
+```
+
 **Is it near?**
 
 ```
@@ -5569,6 +5679,20 @@ Example:
 ```skript
 if {members::*} contains player:
 	send "You are a member"
+```
+
+**Where the damage came from**
+
+```
+[the] damage (was|is|(wasn't|was not|isn't|is not)) (caused by|done by) %damage causes%
+```
+
+Example:
+
+```skript
+on damage:
+	if damage was caused by fall:
+		cancel event
 ```
 
 **What kind of value is it?**

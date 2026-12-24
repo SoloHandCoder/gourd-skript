@@ -465,7 +465,6 @@ fn unquote(s: &str) -> &str {
 pub struct Loading {
     script: Script,
     nodes: std::vec::IntoIter<Node>,
-    options: HashMap<String, String>,
 }
 impl Loading {
     /// Reads the structure, the options and the first lines of functions.
@@ -526,7 +525,7 @@ impl Loading {
                 problems.extend(p.problems);
             }
         }
-        Self { script: Script { name, problems, ..Script::default() }, nodes: nodes.into_iter(), options }
+        Self { script: Script { name, problems, ..Script::default() }, nodes: nodes.into_iter() }
     }
     /// Reads the next event, command or function. False at the end.
     pub fn step(&mut self) -> bool {

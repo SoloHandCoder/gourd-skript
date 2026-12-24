@@ -525,6 +525,36 @@ command /potion:
 		set player's level to 7
 		set gamemode of player to creative
 		send "%player's food level% %player's level% %player's gamemode%"
+command /more:
+	trigger:
+		if player is in world "world":
+			send "in the overworld"
+		remove strength from the potion effects of player
+		if player doesn't have strength:
+			send "weak"
+		set {_i} to stone with lore "one" and "two"
+		set line 2 of lore of {_i} to "new"
+		send "lore %lore of {_i}%"
+		set {_n} to 0
+		loop blocks above location(0, 310, 0, world "world"):
+			add 1 to {_n}
+		send "%{_n}% above, %size of offline players% known"
+		make player execute command "/hungry"
+command /hungry:
+	trigger:
+		set food level of player to 7
+		wait 3 ticks
+		set {-no hunger} to true
+		set {_was} to food level of player
+		set food level of player to 2
+		wait until {-asked} is set for 5 seconds
+		wait 2 ticks
+		if food level of player is between {_was} - 0.5 and {_was} + 0.5: # peaceful worlds fill it slowly
+			send "food is kept"
+on food level change:
+	{-no hunger} is set
+	cancel event
+	set {-asked} to true
 "#;
     let (_f, _s, mut a) = play("mobs", script);
     asks(&mut a, "mobs", "Bessie has 20");
@@ -534,6 +564,11 @@ command /potion:
     asks(&mut a, "world", "it is 7:00 in world, 5 apart");
     asks(&mut a, "potion", "strong");
     says(&mut a, "5 7 creative");
+    asks(&mut a, "more", "in the overworld");
+    says(&mut a, "weak");
+    says(&mut a, "lore one and new");
+    says(&mut a, "9 above, 1 known");
+    says(&mut a, "food is kept");
 }
 
 #[test]

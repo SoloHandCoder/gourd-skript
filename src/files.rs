@@ -7,7 +7,7 @@ use crate::save;
 use crate::script::{self, Arg, Command, Loading, Script};
 use crate::syntax::Source;
 use crate::types;
-use gourd_plugin::{CommandHandle, Ctx, Player, Result, add_commands, file_exists, list_files, new_command, read_file, write_file};
+use gourd_plugin::{CommandHandle, Ctx, Player, Result, file_exists, list_files, new_command, read_file, write_file};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
@@ -205,7 +205,6 @@ fn complete(done: Vec<Rc<Script>>, answer: Answer) {
         tell_player(&answer, &format!("&7... and {} more, see the log of the server", lines.len() - 10));
     }
     let count = |f: fn(&Script) -> usize| done.iter().map(|s| f(s)).sum::<usize>();
-    let some = |n: usize, one: &str| format!("{n} {one}{}", if n == 1 { "" } else { "s" });
     let what = match &done[..] {
         [one] if !answer.all => format!("{} loaded", one.name),
         all => format!("{} loaded", some(all.len(), "script")),
@@ -290,7 +289,9 @@ fn register(c: &Rc<Command>) -> Result<CommandHandle> {
     if !c.description.is_empty() {
         cmd.description(&c.description);
     }
-    c.aliases.iter().for_each(|a| drop(cmd.alias(a)));
+    for a in &c.aliases {
+        cmd.alias(a);
+    }
     cmd.add()
 }
 
@@ -363,7 +364,7 @@ pub fn command(ctx: &mut Ctx) -> Result {
             let Some(s) = script::scripts().into_iter().find(|s| *s.name == f) else {
                 return Err(format!("{f} is {}", if is_off(&f) { "turned off" } else { "not loaded; use /skript reload" }).into());
             };
-            ctx.reply(format!("&a{f}&7: {} mistakes", s.problems.iter().filter(|p| !p.warning).count()));
+            ctx.reply(format!("&a{f}&7: {}", some(s.problems.iter().filter(|p| !p.warning).count(), "mistake")));
             let list = |title: &str, all: Vec<String>| if all.is_empty() { None } else { Some(format!("&7{title}: &f{}", crate::text::out(&all.join(", ")))) };
             let lines = [
                 list("Events", s.triggers.iter().map(|t| t.code.what.to_string()).collect()),
@@ -419,4 +420,7 @@ mod tests {
         let all: Vec<String> = s.commands.iter().map(|c| pattern(c).0).collect();
         assert_eq!(all, ["pay [a0:player] [rest:text]", "heal [a0:player] [rest:text]", "mode [a0:on|off] [rest:text]", "x [rest:text]"]);
     }
+}
+fn some(n: usize, one: &str) -> String {
+    format!("{n} {one}{}", if n == 1 { "" } else { "s" })
 }

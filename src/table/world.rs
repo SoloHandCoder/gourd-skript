@@ -138,6 +138,9 @@ fn places(t: &mut Table) {
         let (Some(l), Some(a), Some(b)) = (v.location(), c.location(1), c.location(2)) else { return false };
         l.world == a.world && a.world == b.world && l.pos.block().is_between(a.pos.block(), b.pos.block())
     });
+    t.check(&["%locations/entities% {is} (in|within|inside [of]) %worlds%"], "Is someone in one of these worlds?", "if player is in world \"world_nether\":\n    send \"Hot here\"", |v, c| {
+        v.location().is_some_and(|l| c.vals(1).iter().any(|w| matches!(w, Value::World(w) if *w == l.world)))
+    });
     t.check(&["%locations% {is} within %number% (block|metre|meter)[s] (around|of) %locations%", "%locations% {is} (within|in) radius %number% (around|of) %locations%"], "Is it near?", "if player is within 5 blocks of {spawn}:\n    send \"At spawn\"", |v, c| {
         let (Some(l), Some(r)) = (v.location(), c.num(1)) else { return false };
         c.locations(2).iter().any(|x| x.world == l.world && x.pos.distance(l.pos) <= r)
@@ -157,6 +160,11 @@ fn moved(c: &mut C, v: &Value, l: Location) {
 
 fn blocks(t: &mut Table) {
     t.group("Blocks");
+    t.expression(&["[(all [[of] the]|the)] blocks (up:above|down:(below|under)) %location%"], BLOCK, Many::Many, "All blocks up to the sky or down to the bottom of the world.", "loop blocks above player:\n    if loop-block is not air:\n        send \"There is a roof\"\n        stop loop", |c| {
+        let Some(l) = c.location(0) else { return vec![] };
+        let (at, step) = (l.pos.block(), if c.tag("down") { -1 } else { 1 });
+        (1..400).map(|i| at.offset(0, i * step, 0)).take_while(|b| (-64..320).contains(&b.y)).map(|b| block(l.world, b)).collect()
+    });
     t.expression(&["[the] block[s] (at|of|in) %locations%", "[the] block[s] %direction% %locations%", "%locations%'[s] block"], BLOCK, Many::As(0), "The block at a place or next to it.", "set block below player to gold block", |c| {
         let l = if c.pattern() == 1 { c.places(0, 1) } else { c.locations(0) };
         l.into_iter().map(|l| block(l.world, l.pos.block())).collect::<Vec<_>>()
@@ -313,9 +321,9 @@ fn worlds(t: &mut Table) {
         let d = ["peaceful", "easy", "normal", "hard"].into_iter().find(|d| c.tag(d)).unwrap_or("normal");
         run_command(format!("difficulty {d}"));
     });
-    t.effect(&["set [the] gamerule %text% (of|in) %worlds% to %number/boolean/text%", "set [the] gamerule %text% to %number/boolean/text%"], "Changes a rule of the game.", "set gamerule \"keep_inventory\" to true", |c| {
-        let v = c.one(if c.pattern() == 0 { 2 } else { 1 })?.show();
-        let rule = c.text(0)?;
+    t.effect(&["set [the] gamerule %text% (of|in) %worlds% to %number/boolean/text%", "set [the] gamerule %text% to %number/boolean/text%", "set [the] gamerule <[a-zA-Z_]+> (of|in) %worlds% to %number/boolean/text%", "set [the] gamerule <[a-zA-Z_]+> to %number/boolean/text%"], "Changes a rule of the game.", "set gamerule \"keep_inventory\" to true", |c| {
+        let v = c.one([2, 1, 1, 0][c.pattern()])?.show();
+        let rule = if c.pattern() < 2 { c.text(0)? } else { c.call.texts.first()?.clone() };
         // keepInventory is keep_inventory now
         let mut name = String::new();
         for ch in rule.chars().filter(|ch| ch.is_ascii_alphanumeric() || *ch == '_') {

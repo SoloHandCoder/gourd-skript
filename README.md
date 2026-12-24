@@ -105,6 +105,8 @@ Alice = ["economy.*", "moderation.*"]
 - Java code in scripts (skript-reflect), databases and web requests don't exist.
 - Kills and damage that a script does itself reach `on death` and `on damage` a moment later: the event runs, but can't be
   cancelled or changed there.
+- Gourd can't do these things yet, so neither can scripts: what is inside chests and other blocks in the world, text on
+  signs, hiding players from others, own suggestions for the Tab key in commands, and what a block drops.
 - Names above mobs are always visible; and Gourd has no worlds besides the overworld, the Nether and the End.
 - A script that runs for more than about half a second without a `wait` is stopped, so that the server doesn't freeze.
 - What Gourd itself can't do yet gives an error with the line, never silence.

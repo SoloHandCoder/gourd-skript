@@ -74,8 +74,8 @@ fn chat(t: &mut Table) {
     });
     t.effect(
         &[
-            "(send|show) [a] title %object% [with subtitle %-object%] [to %players%] [for %-timespan%] [with fade[(-| )]in %-timespan%] [[and] [with] fade[(-| )]out %-timespan%]",
-            "(send|show) [a] title %object% [with subtitle %-object%] for %timespan% to %players%",
+            "(send|show) [a] title %object% [(with|and) subtitle %-object%] [to %players%] [for %-timespan%] [with fade[(-| )]in %-timespan%] [[and] [with] fade[(-| )]out %-timespan%]",
+            "(send|show) [a] title %object% [(with|and) subtitle %-object%] for %timespan% to %players%",
             "(send|show) [a] sub[ ]title %object% [to %players%] [for %-timespan%] [with fade[(-| )]in %-timespan%] [[and] [with] fade[(-| )]out %-timespan%]",
         ],
         "Shows big text in the middle of the screen. Gourd always fades in and out in the same time.",
@@ -96,6 +96,7 @@ fn chat(t: &mut Table) {
         &[
             "play sound[s] %texts/sounds% [(in|from) [the] <.+> category] [(at|with) volume %-number%] [(and|at|with)] [pitch %-number%] to %players%",
             "play sound[s] %texts/sounds% [(in|from) [the] <.+> category] [(at|with) volume %-number%] [(and|at|with)] [pitch %-number%] (at|for:for) %locations%",
+            "play sound[s] %texts/sounds% [(at|with) volume %-number%] [(and|at|with)] [pitch %-number%] at %location% (for|to) %players%",
             "play sound[s] %texts/sounds% [with] [volume %-number%] [and] [pitch %-number%] [to %players%]",
         ],
         "Plays a sound for players or at a place. Both `ENTITY_PLAYER_LEVELUP` and `entity.player.levelup` work.",
@@ -112,7 +113,7 @@ fn chat(t: &mut Table) {
                 if c.pattern() == 1 && !c.tag("for") {
                     c.locations(3).iter().for_each(|l| l.world.sound(l.pos, s.clone()));
                 } else {
-                    c.players(3).iter().for_each(|p| p.sound(s.clone()));
+                    c.players(if c.pattern() == 2 { 4 } else { 3 }).iter().for_each(|p| p.sound(s.clone()));
                 }
             }
         },
@@ -129,7 +130,7 @@ fn chat(t: &mut Table) {
         }
     });
     t.effect(
-        &["[execute] [the] [console] command[s] %texts% as [the] console", "[execute] [the] console command[s] %texts%", "(execute|run) [the] command[s] %texts% [by %-players/console%]", "(make|let) %players/console% [to] (execute|run) [the] command[s] %texts%", "[execute] [the] %players/console% [to] (execute|run) [the] command[s] %texts%", "[execute] [the] %players/console% command[s] %texts%", "(execute|run) [the] command[s] %texts% as %players/console%", "force %players/console% to (execute|run) [the] command[s] %texts%"],
+        &["[execute] [the] [console] command[s] %texts% as [the] console", "[execute] [the] console command[s] %texts%", "(execute|run) [the] command[s] %texts% [by %-players/console%]", "(make|let) %players/console% [to] (execute|run) [the] command[s] %texts%", "[execute] [the] %players/console% [to] (execute|run) [the] command[s] %texts%", "[execute] [the] %players/console% command[s] %texts%", "(execute|run) [the] command[s] %texts% as %players/console%", "(make|let|force) [the] %players/console% [to] (execute|run) [the] [command[s]] %texts%"],
         "Runs a command, as the console or as a player.",
         "execute console command \"/give %player% diamond\"",
         |c| {
@@ -173,9 +174,17 @@ fn chat(t: &mut Table) {
 fn board(t: &mut Table) {
     t.group("Side board and tab list");
     t.property("(score[ ]board|side[ ]bar) title", "players", TEXT, "The title of the board at the right side. Every player has an own board.", "set title of player's scoreboard to \"&6&lMy Server\"", |v, _| state::board_title(player(v)?))
-        .settable(TEXT, |v, new, _| drop(player(v).map(|p| state::set_board_title(p, text(new)))));
+        .settable(TEXT, |v, new, _| {
+            if let Some(p) = player(v) {
+                state::set_board_title(p, text(new));
+            }
+        });
     t.expression(&["[the] (title|name) of %players%'[s] (score[ ]board|side[ ]bar)", "[the] (title|name) of [the] (score[ ]board|side[ ]bar) (of|for) %players%"], TEXT, Many::As(0), "Other words for the title.", "set title of sidebar of player to \"&6Stats\"", |c| c.players(0).into_iter().filter_map(state::board_title).collect::<Vec<_>>())
-        .settable(TEXT, |v, new, _| drop(player(v).map(|p| state::set_board_title(p, text(new)))));
+        .settable(TEXT, |v, new, _| {
+            if let Some(p) = player(v) {
+                state::set_board_title(p, text(new));
+            }
+        });
     t.expression(
         &["[the] line %number% (of|on|in) %players%'[s] (score[ ]board|side[ ]bar)", "[the] line %number% (of|on|in) [the] (score[ ]board|side[ ]bar) (of|for) %players%", "[the] (score[ ]board|side[ ]bar) line %number% (of|for) %players%"],
         TEXT,
@@ -229,6 +238,15 @@ fn board(t: &mut Table) {
             let text = if mode == Mode::Set { new.iter().map(|v| v.show().to_string()).collect::<Vec<_>>().join("\n") } else { String::new() };
             c.players(0).into_iter().for_each(|p| state::set_tab(p, c.tag("footer"), text.as_str().into()));
         });
+    t.expression(&["[the] (footer:footer|header) of %players%'[s] (tab|player)[ ]list", "%players%'[s] (tab|player)[ ]list'[s] (footer:footer|header)"], TEXT, Many::As(0), "The same in other words.", "set the header of player's tab list to \"&bHi\"", |c| {
+        let foot = c.tag("footer");
+        c.players(0).into_iter().map(|p| state::tab(p, foot)).collect::<Vec<_>>()
+    })
+    .settable(TEXT, |v, new, c| {
+        if let Some(p) = player(v) {
+            state::set_tab(p, c.tag("footer"), text(new).unwrap_or_else(|| "".into()));
+        }
+    });
     t.effect(&["set [the] tab[ ]list header to %texts% and footer to %texts% for %players%", "set [the] (tab[ ]list|tab) header and footer (of|for) %players% to %texts% and %texts%"], "Header and footer at once.", "set tab list header to \"&6Hello\" and footer to \"&7Bye\" for all players", |c| {
         let (h, f, p) = if c.pattern() == 0 { (0, 1, 2) } else { (1, 2, 0) };
         let (h, f) = (c.texts(h).join("\n"), c.texts(f).join("\n"));
@@ -241,7 +259,11 @@ fn board(t: &mut Table) {
         let p = player(v)?;
         Some(state::tab_name(p).unwrap_or_else(|| player_name(p)))
     })
-    .settable(TEXT, |v, new, _| drop(player(v).map(|p| state::set_tab_name(p, text(new)))));
+    .settable(TEXT, |v, new, _| {
+            if let Some(p) = player(v) {
+                state::set_tab_name(p, text(new));
+            }
+        });
 }
 
 fn bars(t: &mut Table) {
@@ -253,7 +275,9 @@ fn bars(t: &mut Table) {
         |c| {
             let title = c.say(1).unwrap_or_default();
             let bar = gourd_plugin::boss_bar(title.as_str()).color(bar_color(c.one(0).as_ref())).progress(1.0);
-            c.players(2).into_iter().for_each(|p| drop(bar.show(p)));
+            c.players(2).into_iter().for_each(|p| {
+            bar.show(p);
+        });
             server::own_bar(bar);
             set_last("bar", Value::Bar(bar));
             server::BARS.with_borrow_mut(|b| b.insert(format!("{bar:?}"), (title.into(), 100.0)));
@@ -264,7 +288,9 @@ fn bars(t: &mut Table) {
     t.effect(&["(add|show) [boss[ ]bar] %bossbars% to %players%", "(add|show) %players% to [the] [boss[ ]bar] %bossbars%"], "Shows a bar to players.", "show {-bar} to player", |c| {
         let (b, p) = if c.pattern() == 0 { (0, 1) } else { (1, 0) };
         let ps = c.players(p);
-        each_bar(c, b, |b| ps.iter().for_each(|p| drop(b.show(*p))));
+        each_bar(c, b, |b| ps.iter().for_each(|p| {
+            b.show(*p);
+        }));
     });
     t.effect(&["(remove|hide) [boss[ ]bar] %bossbars% from %players%"], "Hides a bar.", "hide {-bar} from player", |c| {
         let ps = c.players(1);
@@ -321,6 +347,7 @@ fn about(t: &mut Table) {
     });
     t.expression(&["[(all [[of] the]|the)] op[erator][s]"], PLAYER, Many::Many, "All operators who are online.", "send \"Help needed\" to all ops", |_| players().into_iter().filter(|p| p.is_op()).collect::<Vec<_>>());
     t.expression(&["[the] [online] player (count|amount|number)", "[the] (amount|number|size|count) of [all] [the] [online] players"], NUM, Many::One, "How many are online.", "send \"%player count% online\"", |_| players().len());
+    t.expression(&["[(all [[of] the]|the)] offline[ ]players"], PLAYER, Many::Many, "Everyone who was here before, also those online.", "send \"%size of offline players% players have been here\"", |_| value::known_players());
     t.expression(&["[the] max[imum] [number of] player[s] [(count|amount|number)]"], NUM, Many::One, "How many can be online, as the option max_players in plugins/skript/config.toml says.", "send \"%player count%/%max players%\"", |_| server::max_players() as usize);
     t.expression(&["[the] offline[ ]player %text%", "[the] player %text%"], PLAYER, Many::One, "Someone by name. Offline players must have been here before.", "send \"%offline player \"Notch\"%\"", |c| {
         let n = c.text(0)?;
@@ -346,7 +373,11 @@ fn about(t: &mut Table) {
             _ => {}
         }
     });
-    t.property("[chat] (suffix:suffix|prefix)", "players", TEXT, "Text before or after the name in chat.", "set prefix of player to \"&7[VIP] \"", |v, c| state::affix(player(v)?, c.tag("suffix"))).settable(TEXT, |v, new, c| drop(player(v).map(|p| state::set_affix(p, c.tag("suffix"), text(new)))));
+    t.property("[chat] (suffix:suffix|prefix)", "players", TEXT, "Text before or after the name in chat.", "set prefix of player to \"&7[VIP] \"", |v, c| state::affix(player(v)?, c.tag("suffix"))).settable(TEXT, |v, new, c| {
+            if let Some(p) = player(v) {
+                state::set_affix(p, c.tag("suffix"), text(new));
+            }
+        });
     t.property("uuid[s]", "players/entities", TEXT, "The unique id.", "send uuid of player", |v, _| v.entity().map(value::entity_uuid));
     t.property("ping", "players", NUM, "How slow the connection is, in milliseconds.", "send \"Your ping: %player's ping%\"", |v, _| player(v).map(|p| p.ping()));
     t.property("IP[s][( |-)address[es]]", "players", TEXT, "The address they come from.", "log \"%player%: %IP of player%\"", |v, _| {
@@ -363,20 +394,40 @@ fn about(t: &mut Table) {
     t.expression(&["[the] (food|hunger)[[ ](level|met(er|re)|bar)] [of %players%]", "%players%'[s] (food|hunger)[[ ](level|met(er|re)|bar)]"], NUM, Many::As(0), "How full they are, from 0 to 10 in steps of a half, like the hearts.", "set player's food level to 10", |c| {
         c.players(0).iter().map(|p| p.food() as f64 / 2.0).collect::<Vec<_>>()
     })
-    .settable(NUM, |v, new, _| drop(player(v).map(|p| p.set_food((num(new, 10.0) * 2.0).round().clamp(0.0, 20.0) as i32))));
-    t.property("saturation", "players", NUM, "How long the food lasts.", "set saturation of player to 5", |v, _| player(v).map(|p| p.saturation())).settable(NUM, |v, new, _| drop(player(v).map(|p| p.set_saturation(num(new, 5.0).clamp(0.0, 20.0) as f32))));
-    t.effect(&["feed [the] %players% [by %-number% [beef[s]]]"], "Fills the food bar.", "feed player", |c| {
+    .settable(NUM, |v, new, _| {
+            if let Some(p) = player(v) {
+                p.set_food((num(new, 10.0) * 2.0).round().clamp(0.0, 20.0) as i32);
+            }
+        });
+    t.property("saturation", "players", NUM, "How long the food lasts.", "set saturation of player to 5", |v, _| player(v).map(|p| p.saturation())).settable(NUM, |v, new, _| {
+            if let Some(p) = player(v) {
+                p.set_saturation(num(new, 5.0).clamp(0.0, 20.0) as f32);
+            }
+        });
+    t.effect(&["feed [the] %players% [by %-number% [beef[s]] [bar[s]]]"], "Fills the food bar.", "feed player", |c| {
         let by = c.num(1);
         c.players(0).iter().for_each(|p| p.set_food(by.map_or(20, |b| (p.food() + (b * 2.0) as i32).clamp(0, 20))));
     });
-    t.property("([xp|exp[erience]] level|level)[s]", "players", NUM, "The level of experience.", "add 1 to level of player", |v, _| player(v).map(|p| p.level())).settable(NUM, |v, new, _| drop(player(v).map(|p| p.set_level(num(new, 0.0).max(0.0) as i32))));
-    t.property("level progress", "players", NUM, "How full the experience bar is, from 0 to 1.", "set level progress of player to 0.5", |v, _| player(v).map(|p| p.xp_progress())).settable(NUM, |v, new, _| drop(player(v).map(|p| p.set_xp_progress(num(new, 0.0).clamp(0.0, 1.0) as f32))));
+    t.property("([xp|exp[erience]] level|level)[s]", "players", NUM, "The level of experience.", "add 1 to level of player", |v, _| player(v).map(|p| p.level())).settable(NUM, |v, new, _| {
+            if let Some(p) = player(v) {
+                p.set_level(num(new, 0.0).max(0.0) as i32);
+            }
+        });
+    t.property("level progress", "players", NUM, "How full the experience bar is, from 0 to 1.", "set level progress of player to 0.5", |v, _| player(v).map(|p| p.xp_progress())).settable(NUM, |v, new, _| {
+            if let Some(p) = player(v) {
+                p.set_xp_progress(num(new, 0.0).clamp(0.0, 1.0) as f32);
+            }
+        });
     t.property("[total] (experience|exp|xp) [points]", "players", NUM, "All experience points together.", "add 100 to player's experience", |v, _| player(v).map(server::experience)).settable(NUM, |v, new, _| {
         if let Some(p) = player(v) {
             server::set_experience(p, num(new, 0.0));
         }
     });
-    t.property("fl(y[ing]|ight) (mode|state)", "players", BOOL, "Can they fly?", "set flight mode of player to true", |v, _| player(v).map(|p| p.can_fly())).settable(BOOL, |v, new, _| drop(player(v).map(|p| p.allow_flight(flag(new)))));
+    t.property("fl(y[ing]|ight) (mode|state)", "players", BOOL, "Can they fly?", "set flight mode of player to true", |v, _| player(v).map(|p| p.can_fly())).settable(BOOL, |v, new, _| {
+            if let Some(p) = player(v) {
+                p.allow_flight(flag(new));
+            }
+        });
     t.effect(&["(allow|enable) (fly|flight) (for|to) %players%", "off:(disallow|disable) (fly|flight) (for|to) %players%", "allow %players% to fly"], "Allows or forbids flying.", "enable flight for player", |c| {
         let on = !c.tag("off");
         c.players(0).iter().for_each(|p| p.allow_flight(on));
@@ -396,12 +447,20 @@ fn about(t: &mut Table) {
             if c.tag("fly") { p.set_fly_speed(n(0.1)) } else { p.set_walk_speed(n(0.2)) }
         }
     });
-    t.property("[([currently] selected|current)] hotbar slot[s]", "players", NUM, "The selected slot, from 0 to 8.", "set hotbar slot of player to 0", |v, _| player(v).map(|p| p.hotbar_slot())).settable(NUM, |v, new, _| drop(player(v).map(|p| p.set_hotbar_slot(num(new, 0.0).clamp(0.0, 8.0) as u8))));
+    t.property("[([currently] selected|current)] hotbar slot[s]", "players", NUM, "The selected slot, from 0 to 8.", "set hotbar slot of player to 0", |v, _| player(v).map(|p| p.hotbar_slot())).settable(NUM, |v, new, _| {
+            if let Some(p) = player(v) {
+                p.set_hotbar_slot(num(new, 0.0).clamp(0.0, 8.0) as u8);
+            }
+        });
     t.effect(&["force %players% to respawn", "respawn %players%"], "Presses the respawn button for them.", "force player to respawn", |c| c.players(0).iter().for_each(|p| p.respawn()));
     t.expression(&["[the] last login of %players%", "%players%'[s] last login"], DATE, Many::As(0), "When they joined the last time.", "send \"Last seen %last login of {_p}%\"", |c| c.players(0).into_iter().filter_map(|p| server::login(p, false)).collect::<Vec<_>>());
     t.expression(&["[the] first login of %players%", "%players%'[s] first login"], DATE, Many::As(0), "When they joined for the first time.", "send \"Here since %first login of player%\"", |c| c.players(0).into_iter().filter_map(|p| server::login(p, true)).collect::<Vec<_>>());
     t.expression(&["[the] last attacker of %entity%", "%entity%'[s] last attacker"], ENTITY, Many::One, "Who hit someone last.", "send \"%last attacker of player%\"", |c| c.entity(0).and_then(server::last_attacker));
-    t.property("(money|balance|[bank] account)", "players", NUM, "Gourd has no money of its own; this is the variable {money::%player%}.", "add 50 to player's balance", |v, _| player(v).map(server::money)).settable(NUM, |v, new, _| drop(player(v).map(|p| server::set_money(p, num(new, 0.0)))));
+    t.property("(money|balance|[bank] account)", "players", NUM, "Gourd has no money of its own; this is the variable {money::%player%}.", "add 50 to player's balance", |v, _| player(v).map(server::money)).settable(NUM, |v, new, _| {
+            if let Some(p) = player(v) {
+                server::set_money(p, num(new, 0.0));
+            }
+        });
 }
 
 fn rights(t: &mut Table) {
@@ -441,17 +500,18 @@ fn rights(t: &mut Table) {
             let time = c.span(2);
             for name in c.texts(0).into_iter().filter(|n| server::is_player_name(n)) {
                 run_command(format!("ban {name} {why}"));
-                server::ban_until(&name, time);
+                server::ban_until(&name, Some(time.unwrap_or(i64::MAX)));
             }
         },
     );
+    t.check(&["%texts/players% {is} banned"], "Did a script ban them? Bans and pardons typed as commands aren't seen.", "if player is banned:\n    send \"How did you get in?\"", |v, _| server::is_banned(&player(v).map_or_else(|| v.show(), player_name)));
     t.effect(&["(unban|pardon) %texts/players%"], "Ends a ban.", "unban \"Notch\"", |c| {
         for name in c.texts(0).into_iter().filter(|n| server::is_player_name(n)) {
             run_command(format!("pardon {name}"));
             server::ban_until(&name, None);
         }
     });
-    t.effect(&["(IP(-| |)ban|ban IP[s] of) %players%"], "Bans the address of someone.", "ip-ban player", |c| c.players(0).into_iter().for_each(|p| run_command(format!("ban-ip {}", player_name(p)))));
+    t.effect(&["(IP(-| |)ban|ban IP[s] of) %players% [(by reason of|because [of]|on account of|due to|with reason) %-text%]"], "Bans the address of someone.", "ip-ban player", |c| c.players(0).into_iter().for_each(|p| run_command(format!("ban-ip {}", player_name(p)))));
     t.effect(&["add %players% to [the] white[ ]list", "remove:remove %players% from [the] white[ ]list"], "Changes who may join while the whitelist is on.", "add {_player} to whitelist", |c| {
         let word = if c.tag("remove") { "remove" } else { "add" };
         c.players(0).into_iter().for_each(|p| run_command(format!("whitelist {word} {}", player_name(p))));

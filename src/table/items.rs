@@ -20,11 +20,14 @@ fn field(i: Item, name: &str, v: serde_json::Value) -> Item {
 }
 /// Changes the item in a slot or variable: the property was asked from `v`.
 fn store(c: &mut C, v: &Value, new: ItemValue) {
+    store_in(c, 0, v, new);
+}
+fn store_in(c: &mut C, slot: usize, v: &Value, new: ItemValue) {
     if let Value::Slot(inv, n) = v {
         return change::set_slot(inv, *n, new.item);
     }
     // `set name of {_item} to ...` changes what is in the variable
-    if let Some(e) = c.expr(0) {
+    if let Some(e) = c.expr(slot) {
         if matches!(&*e, crate::run::Expr::Var(_)) {
             c.run.change_to(Mode::Set, &e, [change::rc(new)].into_iter().collect(), true);
         } else if let Some(Value::Slot(inv, n)) = c.run.one(&e) {
@@ -63,7 +66,7 @@ pub fn rows(t: &mut Table) {
         let n = c.int(1).unwrap_or(0).max(0);
         c.items(0).iter().map(|i| edit(i, |i| i.damage(n))).collect::<Vec<_>>()
     });
-    t.expression(&["(skull|head) of %players/texts%", "%players%'[s] (skull|head)"], ITEM, Many::As(0), "The head of a player.", "give player skull of player", |c| {
+    t.expression(&["(skull|head) of %players/texts%", "%players%'[s] (skull|head)", "player (skull|head) of %players/texts%"], ITEM, Many::As(0), "The head of a player.", "give player skull of player", |c| {
         c.vals(0).iter().filter_map(crate::server::head).collect::<Vec<_>>()
     });
     t.expression(&["[a] [plain|unmodified] %items% without (name|lore|enchantments|anything)"], ITEM, Many::As(0), "Only the kind of the item.", "give player player's tool without anything", |c| c.items(0).iter().map(|i| ItemValue::of(i.id())).collect::<Vec<_>>());
@@ -110,6 +113,23 @@ pub fn rows(t: &mut Table) {
     t.expression(&["[the] line %number% of [the] lore of %item%", "[the] line %number% of %item%'[s] lore", "[the] %number%(st|nd|rd|th) line of [the] lore of %item%"], TEXT, Many::One, "One line of the lore, the first is 1.", "send line 1 of lore of player's tool", |c| {
         let n = c.int(0)?.checked_sub(1)?;
         c.item(1)?.item.lore_lines().get(usize::try_from(n).ok()?).map(|l| from_game(l))
+    })
+    .changed(TEXT, |c, mode, new| {
+        let Some(n) = c.int(0).and_then(|n| usize::try_from(n - 1).ok()).filter(|n| *n < 100) else { return };
+        for v in raw(c, 1) {
+            let Some(i) = v.item() else { continue };
+            let mut lore = i.item.lore_lines().to_vec();
+            match new.first() {
+                Some(t) if mode == Mode::Set => {
+                    lore.resize(lore.len().max(n + 1), String::new());
+                    lore[n] = out(&t.show());
+                }
+                _ if n < lore.len() => drop(lore.remove(n)),
+                _ => {}
+            }
+            let new = edit(&i, |i| i.lore(lore));
+            store_in(c, 1, &v, new);
+        }
     });
     t.expression(&["[the] (item|stack) (amount|size|number) of %items%", "%items%'[s] [item] (amount|stack size)"], NUM, Many::As(0), "How many are in the stack.", "set item amount of player's tool to 5", |c| c.items(0).iter().map(|i| i.item.amount()).collect::<Vec<_>>()).changed(NUM, |c, mode, new| {
         let n = new.first().and_then(Value::num).unwrap_or(1.0) as i32;
@@ -211,7 +231,7 @@ pub fn rows(t: &mut Table) {
     t.group("Inventories and menus");
     t.expression(&["[the] inventor(y|ies) of %players%", "%players%'[s] inventor(y|ies)"], INV, Many::As(0), "What a player carries.", "clear player's inventory", |c| c.players(0).into_iter().map(|p| Value::Inv(Inv::Player(p))).collect::<Vec<_>>());
     t.expression(
-        &["[a] [new] chest inventory (named|with name) %text% [with %-number% row[s]]", "[a] [new] chest inventory with %number% row[s] [(named|with name) %-text%]", "[a] [new] chest inventory", "[a] virtual chest [inventory] (with size %-number%|with %-number% rows) (named|with name) %text%"],
+        &["[a] [new] chest inventory (named|with name) %text% [with %-number% row[s]]", "[a] [new] chest inventory with %number% row[s] [(named|with name) %-text%]", "[a] [new] chest inventory", "[a] [virtual] chest [inventory] (with size %-number%|with %-number% rows) (named|with name) %text%"],
         INV,
         Many::One,
         "A new menu with 1 to 6 rows of 9 slots. Players can't take its items; use `on inventory click`.",

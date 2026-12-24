@@ -196,6 +196,9 @@ pub fn ban_until(name: &str, time: Option<i64>) {
         gourd_plugin::save("bans", b);
     });
 }
+pub fn is_banned(name: &str) -> bool {
+    bans(|b| b.contains_key(&name.to_lowercase()))
+}
 pub fn end_bans() {
     let now = crate::host::unix_ms();
     let over: Vec<String> = bans(|b| b.iter().filter(|b| *b.1 <= now).map(|b| b.0.clone()).collect());

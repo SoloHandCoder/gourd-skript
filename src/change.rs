@@ -1,7 +1,7 @@
 //! Changing things themselves, not where they are kept: `set block to stone`, `add diamond to player`, `delete entity`.
 use crate::run::Run;
 use crate::syntax::Mode;
-use crate::types::{self, ANY, Ty};
+use crate::types::{self, Ty};
 use crate::value::{Inv, ItemValue, Value, raw_item};
 use gourd_plugin::{Item, Player};
 use std::rc::Rc;

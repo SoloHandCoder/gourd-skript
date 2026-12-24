@@ -163,9 +163,6 @@ impl Vars {
     pub fn len(&self) -> usize {
         self.count
     }
-    pub fn is_empty(&self) -> bool {
-        self.count == 0
-    }
 
     fn log(&mut self, name: &str, list: bool, v: Option<&Value>) {
         let Some(j) = &mut self.journal else { return };
@@ -275,7 +272,7 @@ mod tests {
         v.set("homes::bob::spawn", None);
         assert_eq!(show(&v, "homes"), "bob=2");
         v.delete_list("homes");
-        assert!(v.is_empty() && v.root.list.is_empty());
+        assert!(v.len() == 0 && v.root.list.is_empty());
     }
     #[test]
     fn order() {
@@ -313,6 +310,6 @@ mod tests {
     fn endless_names() {
         let mut v = Vars::default();
         v.set(&"a::".repeat(100_000), Some(1.0.into()));
-        assert!(v.is_empty());
+        assert_eq!(v.len(), 0);
     }
 }
