@@ -45,9 +45,13 @@ pub fn readable(p: &str) -> String {
 fn patterns(row: &Row) -> String {
     row.patterns.iter().map(|p| readable(p.source)).collect::<Vec<_>>().join("\n")
 }
+/// How to write what an event knows. A word alone could also mean a type, such as `block`.
+pub fn known_name(k: &Known) -> String {
+    if ["world", "block", "item", "entity", "location"].contains(&k.names[0]) { format!("event-{}", k.names[0]) } else { k.names[0].to_owned() }
+}
 fn knows(all: &[Known]) -> String {
     let one = |k: &Known| {
-        let mut s = format!("`{}`", if ["world", "block", "item", "entity", "location"].contains(&k.names[0]) { format!("event-{}", k.names[0]) } else { k.names[0].to_owned() });
+        let mut s = format!("`{}`", known_name(k));
         if k.settable {
             s += " (can be changed)";
         }

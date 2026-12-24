@@ -1,0 +1,1123 @@
+== condition locations is within location and location = Is inside a box
+-- Two corners make an area that nobody can change.
+command /corner <integer>:
+	permission: my.area
+	trigger:
+		set {area::%arg-1%} to player's target block
+		send "Corner %arg-1% is at %{area::%arg-1%}%."
+
+on break:
+	if event-block is within {area::1} and {area::2}:
+		if player isn't op:
+			cancel event
+			send "&cThis area is protected." to player
+-- Who is in the arena?
+command /inside:
+	trigger:
+		loop all players:
+			if loop-player is between {arena::1} and {arena::2}:
+				send "&e%loop-player% &7is in the arena."
+-- Nobody fights inside.
+on damage of player by player:
+	if victim is within {market::1} and {market::2}:
+		cancel event
+		send "&cNo fights in the market." to attacker
+
+== condition locations is in worlds = Is in a world
+-- No beds in the Nether, before something explodes.
+on place of bed:
+	if player is in world "world_nether":
+		cancel event
+		send "&cBeds explode here!" to player
+-- Other coins for other worlds.
+on death of enderman:
+	if victim is in world "world_the_end":
+		if attacker is a player:
+			add 5 to {coins::%attacker%}
+-- Flying only in the End.
+every 5 seconds:
+	loop all players:
+		if loop-player is in world "world_the_end":
+			allow flight for loop-player
+
+== condition locations is within number block around locations = Is near
+-- A safe zone.
+on damage of player:
+	if victim is within 25 blocks of spawn:
+		cancel event
+-- A message when you come home.
+every 3 seconds:
+	loop all players:
+		if loop-player is within 10 blocks of {home::%loop-player%}:
+			send action bar "&aHome, sweet home" to loop-player
+-- Two friends make each other stronger.
+every 5 seconds:
+	loop all players:
+		loop {friends::%loop-player%::*}:
+			if loop-value is within 10 blocks of loop-player:
+				apply strength to loop-player for 6 seconds
+
+== condition blocks is solid = Is solid
+-- Only teleports to places where you can stand.
+command /checkhome:
+	trigger:
+		if block below {home::%player%} is solid:
+			send "&aYour home is safe."
+		else:
+			send "&cYou would fall!"
+-- A bridge under your feet while you sneak.
+on player move:
+	if player is sneaking:
+		if block below player is not solid:
+			set block below player to cobblestone
+-- Is there something in front of you?
+command /wallcheck:
+	trigger:
+		if block 1 block in front of player is solid:
+			send "You stand in front of a wall."
+		else:
+			send "The way is free."
+
+== condition it is day = Is it day or night
+-- Sleep is only for the night.
+on right click on red bed:
+	if it is day:
+		send "&eThe sun is shining. Go outside!" to player
+-- More money for those who work at night.
+on break of stone:
+	if it is night:
+		add 1 to {coins::%player%}
+-- Monsters are worth more at night.
+on death of zombie:
+	if attacker is a player:
+		if it is day:
+			add 1 to {coins::%attacker%}
+		else:
+			add 3 to {coins::%attacker%}
+
+== condition it is raining = Is it raining
+-- Rain helps the plants: each click gives a bit more.
+on right click on wheat:
+	if it is raining:
+		give player 1 wheat seeds
+-- Lightning rods for wizards.
+command /zap:
+	trigger:
+		if it is thundering:
+			strike lightning at player's target block
+		else:
+			send "&cI need a thunderstorm for that."
+-- Free umbrellas.
+on join:
+	if it is raining:
+		give player shield named "&9Umbrella"
+
+== effect set blocks within location to location to item = Fill a box with blocks
+-- Fills everything between two corners.
+command /fill <item>:
+	permission: my.build
+	trigger:
+		if {corner::1} is not set:
+			send "&cSet two corners first."
+			stop
+		set all blocks between {corner::1} and {corner::2} to arg-1
+		send "&aFilled with %arg-1%."
+-- A floor of glass around you.
+command /glassfloor:
+	permission: my.build
+	trigger:
+		set {_a} to player's location ~ vector(-5, -1, -5)
+		set {_b} to player's location ~ vector(5, -1, 5)
+		set blocks within {_a} and {_b} to glass
+-- Clears an area for a new building.
+command /clear-area:
+	permission: my.build
+	trigger:
+		set all blocks between {area::1} and {area::2} to air
+		send "&aEverything is gone."
+
+== effect replace items within location to location with item = Replace blocks in a box
+-- Another kind of wood for the whole house.
+command /repaint:
+	permission: my.build
+	trigger:
+		replace all oak planks between {corner::1} and {corner::2} with birch planks
+		send "&aIt looks brighter now."
+-- Brings back an arena where the glass was broken.
+command /repair-arena:
+	permission: my.arena
+	trigger:
+		replace all air between {window::1} and {window::2} with glass
+-- Winter in the village.
+command /winter:
+	permission: my.build
+	trigger:
+		replace all grass block between {village::1} and {village::2} with snow block
+		broadcast "&bIt has snowed in the village!"
+
+== effect break blocks = Break blocks
+-- Cuts down a whole tree trunk.
+on break of oak log:
+	if player's tool is any axe:
+		loop blocks above event-block until 10:
+			if loop-block is oak log:
+				break loop-block
+-- A drill, with the tool that you hold.
+command /drill:
+	cooldown: 30 seconds
+	trigger:
+		loop blocks below player until 5:
+			if loop-block is not bedrock:
+				break loop-block using player's tool
+-- Leaves near a broken trunk fall down as well.
+on break of birch log:
+	loop blocks in radius 3 around event-block:
+		if loop-block is birch leaves:
+			break loop-block
+
+== effect set time in worlds to day = Set the time of day
+-- Two short commands.
+command /day:
+	permission: my.time
+	trigger:
+		make it day
+command /night:
+	permission: my.time
+	trigger:
+		make it night
+-- A clock that you can click.
+on right click with clock:
+	if player is op:
+		set the time in player's world to noon
+		broadcast "&eIt is noon!"
+-- The night is over as soon as someone lies in a bed.
+on right click on white bed:
+	if it is night:
+		wait 3 seconds
+		set the time in player's world to day
+		broadcast "&eGood morning! %player% was tired."
+
+== effect make it sunny = Set the weather
+-- Ends the rain when somebody pays for it.
+command /buysun:
+	trigger:
+		if {coins::%player%} ? 0 >= 10:
+			remove 10 from {coins::%player%}
+			make it sunny
+			broadcast "&e%player% has paid for good weather!"
+		else:
+			send "&cThe sun costs 10 coins."
+-- A stormy night.
+at 21:00:
+	chance of 20%:
+		make it thunder
+		broadcast "&8A storm is coming..."
+-- Always good weather when the server starts.
+on server start:
+	make it sunny
+
+== effect set difficulty of worlds to peaceful = Set the difficulty
+-- Easy during the day, hard at night.
+at 6:30:
+	set difficulty of world "world" to easy
+at 19:00:
+	set difficulty of world "world" to hard
+	broadcast "&cThe monsters are stronger now."
+-- No monsters while everybody builds.
+command /peace:
+	permission: my.peace
+	trigger:
+		set difficulty of player's world to peaceful
+
+== effect set gamerule text of worlds to number = Set a game rule
+-- The rules of your server, each time it starts.
+on server start:
+	set gamerule "keep_inventory" to true
+	set gamerule "mob_griefing" to false
+-- A switch for one rule.
+command /keepday <boolean>:
+	permission: my.time
+	trigger:
+		if arg-1 is true:
+			set gamerule "advance_time" to false
+			make it day
+		else:
+			set gamerule "advance_time" to true
+
+== effect save = Save the worlds
+-- Saves before something dangerous.
+command /bigbang:
+	permission: my.bang
+	trigger:
+		save worlds
+		broadcast "&cIn 5 seconds there will be a very big bang."
+		wait 5 seconds
+		create explosion of force 10 at player's target block
+-- Saves twice an hour and tells the operators.
+every 30 minutes:
+	save the worlds
+	send "&7The worlds are saved." to all ops
+
+== effect stop server = Stop the server
+-- With a warning, so nobody is surprised.
+command /goodnight:
+	permission: my.stop
+	trigger:
+		loop 5 times:
+			broadcast "&cThe server stops in %6 - loop-number% seconds."
+			wait 1 second
+		save worlds
+		stop the server
+-- Every night in real life.
+at 4:00 in real time:
+	broadcast "&cThe server stops now. See you in a minute!"
+	wait 5 seconds
+	shut down the server
+
+== effect strike lightning effect = Strike lightning
+-- A dramatic way to come in.
+on join:
+	if player has permission "my.vip":
+		strike lightning effect at player
+-- Real lightning, which hurts.
+command /thunderbolt <player>:
+	permission: my.thunder
+	trigger:
+		strike lightning at arg-1
+		send "&cSomebody is angry with you." to arg-1
+-- Shows where someone was beaten.
+on death of player:
+	strike lightning effect at victim
+
+== effect explosion of force number = Create an explosion
+-- A grenade out of an egg.
+on egg hit:
+	create a safe explosion with force 2 at hit location
+-- Real TNT power, with fire.
+command /boom:
+	permission: my.boom
+	trigger:
+		create an explosion of force 4 at player's target block with fire
+-- Only looks like one.
+on death of player:
+	create a fake explosion at victim
+
+== effect launch firework = Launch a firework
+-- For the winner.
+command /celebrate <player>:
+	permission: my.celebrate
+	trigger:
+		loop 5 times:
+			launch firework coloured yellow and orange 3 blocks above arg-1
+			wait 10 ticks
+-- A star in the colours of your flag.
+on level up:
+	if new level is 30:
+		launch star shaped firework coloured blue and white above player
+-- A greeting on the first day.
+on first join:
+	loop 3 times:
+		launch firework coloured green and white above player
+		wait 1 second
+
+== effect play number particles = Show particles
+-- A ring of flames around you.
+command /ring:
+	trigger:
+		loop integers from 0 to 35:
+			set {_angle} to loop-value * 10
+			set {_at} to player's location ~ vector(cos({_angle}) * 2, 1, sin({_angle}) * 2)
+			draw 1 flame particle at {_at}
+-- Only one player sees where the treasure is.
+every 1 second:
+	loop all players:
+		if loop-player has permission "my.treasure":
+			draw 5 happy villager particles above {treasure} for loop-player
+-- Notes in the air when music plays.
+on right click on jukebox:
+	draw 8 note particles above event-block
+
+== effect play color dust = Show coloured dust
+-- A line of dust between you and what you look at.
+command /line-of-dust:
+	trigger:
+		set {_step} to vector from player to player's target block
+		loop 20 times:
+			set {_part} to normalized {_step}
+			draw 2 of light blue dust at player's location ~ vector(0, 1, 0) ~ vector(x of {_part} * loop-number, y of {_part} * loop-number, z of {_part} * loop-number)
+-- Blood, but only as much as in a cartoon.
+on damage of player:
+	draw 10 of red dust at victim
+-- Shows the edge of your land.
+command /show-corners:
+	trigger:
+		loop 20 times:
+			draw 5 of lime dust above {area::1}
+			draw 5 of lime dust above {area::2}
+			wait 10 ticks
+
+== effect push entities in direction vector = Push along a vector
+-- Wind from the west, in the mountains only.
+every 2 seconds:
+	loop all players:
+		if loop-player's y-coordinate > 120:
+			push loop-player along vector(0.3, 0, 0)
+-- Throws mobs away in the direction in which you look.
+on right click with iron shovel:
+	loop all monsters in radius 5 of player:
+		push loop-value in direction look direction of player with speed 2
+-- A trampoline that throws you forwards.
+on walking on orange wool:
+	set {_v} to look direction of player
+	push player in direction vector(x of {_v}, 1, z of {_v})
+
+== expression northeast = Direction
+-- Up, down, in front, behind, left, right.
+command /cage:
+	permission: my.cage
+	trigger:
+		set block 1 block in front of player to iron bars
+		set block 1 block behind player to iron bars
+		set block 1 block left of player to iron bars
+		set block 1 block right of player to iron bars
+-- North, south, east and west.
+command /arrow-north:
+	trigger:
+		loop 5 times:
+			set block loop-number blocks north of player to gold block
+-- Runs away from the wall behind you.
+command /dash:
+	cooldown: 5 seconds
+	trigger:
+		push player forwards with speed 2
+
+== expression location of objects = Location of something
+-- Remembers where you are, and goes back there later.
+command /mark-here:
+	trigger:
+		set {marked::%player%} to player's location
+		send "&aSaved: %{marked::%player%}%"
+-- Where did it happen?
+on death of player:
+	set {death place::%victim%} to location of victim
+	send "&7You died at %{death place::%victim%}%." to victim
+-- Brings a friend to a mob that you look at.
+command /show-mob <player>:
+	trigger:
+		if target of player is set:
+			teleport arg-1 to location of target of player
+
+== expression location direction location = Location next to another
+-- Straight up into the sky.
+command /sky-high:
+	trigger:
+		teleport player to location 50 above player
+		apply slow falling to player for 30 seconds
+-- A chest is hidden two blocks below your feet.
+command /hide-chest:
+	trigger:
+		set block at location 2 below player to chest
+		send "&7Remember the place!"
+-- Items that fall from the sky.
+command /rain-of-cookies:
+	permission: my.fun
+	trigger:
+		loop all players:
+			drop 5 cookies at location 10 above loop-player
+
+== expression location = Location from numbers
+-- The place where everyone begins.
+command /start:
+	trigger:
+		teleport player to location at 0, 80, 0 in world "world"
+-- Numbers that a player types.
+command /goto <number> <number> <number>:
+	permission: my.goto
+	trigger:
+		teleport player to location(arg-1, arg-2, arg-3)
+		send "&aYou are at %location at arg-1, arg-2, arg-3%."
+-- The centre of the arena is always the same place.
+on respawn:
+	if {-arena::*} contains player:
+		set respawn location to location at 250.5, 65, -40.5 in world "world"
+
+== expression locations offset by vectors = Location moved by a vector
+-- A small tower next to you.
+command /pillar:
+	permission: my.build
+	trigger:
+		loop integers from 0 to 9:
+			set block at player's location ~ vector(3, loop-value, 0) to quartz block
+-- The same in words.
+command /balloon:
+	trigger:
+		set {_above} to player's location offset by vector(0, 4, 0)
+		create hologram "&dHappy birthday, %player%!" at {_above}
+-- Two torches at the sides of a door.
+on place of oak door:
+	set block at location of event-block ~ vector(1, 2, 0) to torch
+	set block at location of event-block ~ vector(-1, 2, 0) to torch
+
+== expression distance between location and location = Distance
+-- How far is it to your home?
+command /homedistance:
+	trigger:
+		send "%rounded distance between player and {home::%player%}% blocks to go."
+-- Only neighbours can talk.
+on chat:
+	cancel event
+	loop all players:
+		if distance between loop-player and player < 40:
+			send "&7%player%: &f%message%" to loop-player
+-- Damage grows with the distance of the shot.
+on damage by player:
+	if projectile is set:
+		if distance between attacker and victim > 30:
+			set damage to damage * 1.5
+			send action bar "&6A shot from far away!" to attacker
+
+== expression xcoord of locations = Coordinates
+-- Shows where you are.
+command /pos:
+	trigger:
+		send "x %rounded player's x-coordinate%, y %rounded player's y-coordinate%, z %rounded player's z-coordinate%"
+-- The border of the world.
+every 1 second:
+	loop all players:
+		if loop-player's x-coordinate > 3000:
+			teleport loop-player to location 20 west loop-player
+			send "&cThe world ends here." to loop-player
+-- Changes one number of a place in a variable.
+command /ground-floor:
+	trigger:
+		set {_place} to player's location
+		set y-coordinate of {_place} to 64
+		teleport player to {_place}
+
+== expression yaw of locations = Yaw and pitch
+-- Turns you around.
+command /behind-you:
+	trigger:
+		set {_look} to player's location
+		add 180 to yaw of {_look}
+		teleport player to {_look}
+-- Who looks at the floor?
+on sneak toggle:
+	if player's pitch > 80:
+		send action bar "&7Nice shoes!" to player
+-- Which way do you look, in degrees?
+command /angles:
+	trigger:
+		send "yaw %rounded player's yaw%, pitch %rounded player's pitch%"
+
+== expression middle of locations = Centre of a block
+-- Stands exactly in the middle of a block.
+command /centre:
+	trigger:
+		teleport player to center of player's location
+-- Particles in the middle look better than at a corner.
+on place of beacon:
+	draw 20 end rod particles at center of event-block
+-- Puts a mob exactly on a block.
+on right click on hay block:
+	spawn a chicken at center of location above event-block
+
+== expression midpoint of location and location = Midpoint
+-- Meets halfway.
+command /meet <player>:
+	trigger:
+		set {_middle} to midpoint between player and arg-1
+		set {_ground} to location above highest block at {_middle}
+		teleport player to {_ground}
+		teleport arg-1 to {_ground}
+-- A sign in the middle of an area.
+command /area-name <text>:
+	permission: my.area
+	trigger:
+		create hologram arg-1 at midpoint between {area::1} and {area::2}
+
+== expression altitude of locations = Altitude
+-- Who is the highest?
+command /highest:
+	trigger:
+		loop all players:
+			set {_h::%loop-player%} to loop-player's altitude
+		set {_top::*} to indices of {_h::*} in descending order
+		send "&bThe highest is %first element of {_top::*}%."
+-- Deep down it is dark.
+every 20 seconds:
+	loop all players:
+		if altitude of loop-player < 0:
+			apply night vision to loop-player for 30 seconds
+-- Thin air on high mountains.
+every 5 seconds:
+	loop all players:
+		if loop-player's altitude > 200:
+			apply mining fatigue to loop-player for 6 seconds
+
+== expression facing of entities = Facing
+-- A compass for the hotbar.
+every 10 ticks:
+	loop all players:
+		if loop-player is holding a compass:
+			send action bar "&e%facing of loop-player%" to loop-player
+-- Only from the right side.
+on right click on iron block:
+	if player's facing is "north":
+		send "&aThe secret door opens." to player
+
+== expression blocks above location = All blocks above or below
+-- Is there a roof over your head?
+command /roof:
+	trigger:
+		loop blocks above player:
+			if loop-block is solid:
+				send "&aThere is a roof: %loop-block%."
+				stop
+		send "&cYou can see the sky."
+-- What is below your feet?
+command /probe:
+	trigger:
+		loop blocks below player:
+			if loop-block is diamond ore or deepslate diamond ore:
+				send "&bThere are diamonds below you!"
+				exit loop
+-- A lift up to the next iron block.
+on right click on iron block:
+	loop blocks above event-block:
+		if loop-block is iron block:
+			teleport player to location above loop-block
+			exit loop
+
+== expression block at locations = Block at a place
+-- Changes the block below you while you walk.
+on player move:
+	if player is holding snowball:
+		if block below player is grass block:
+			set block below player to snow block
+-- Which block is at a saved place?
+command /check-corner:
+	trigger:
+		send "At corner 1 stands %block at {corner::1}%."
+-- Protects blocks that have a sign of obsidian below them.
+on break:
+	if block below event-block is obsidian:
+		cancel event
+
+== expression target block = Target block
+-- Turns what you look at into something else.
+command /become <item>:
+	permission: my.become
+	trigger:
+		set player's target block to arg-1
+-- Teleports to where you look.
+on right click with ender eye:
+	cancel event
+	teleport player to location above player's target block
+-- Asks for the name of a block.
+command /what-block:
+	trigger:
+		send "You look at %player's target block%."
+
+== expression blocks in radius number = Blocks in a ball
+-- Puts out every fire near you.
+command /nofire:
+	cooldown: 10 seconds
+	trigger:
+		loop blocks in radius 10 around player:
+			if loop-block is fire:
+				set loop-block to air
+		send "&bAll fires are out."
+-- How much gold is around you?
+command /gold-near:
+	trigger:
+		loop blocks in radius 8 around player:
+			if loop-block is gold ore or deepslate gold ore:
+				add 1 to {_n}
+		send "&6%{_n} ? 0% gold ores are near."
+-- Flowers grow around you.
+command /flowers:
+	cooldown: 1 minute
+	trigger:
+		loop blocks in radius 4 around player:
+			if loop-block is grass block:
+				if block above loop-block is air:
+					chance of 20%:
+						set block above loop-block to poppy
+
+== expression blocks within location to location = Blocks in a box
+-- Counts what someone has built.
+command /count-stone:
+	trigger:
+		loop blocks between {corner::1} and {corner::2}:
+			if loop-block is stone:
+				add 1 to {_n}
+		send "Stones: %{_n} ? 0%"
+-- A colourful wall.
+command /colorwall:
+	permission: my.build
+	trigger:
+		loop blocks between {wall::1} and {wall::2}:
+			set loop-block to random element of red wool, blue wool, lime wool and yellow wool
+-- Looks for treasure in an area.
+command /treasure-near:
+	trigger:
+		loop blocks between {area::1} and {area::2}:
+			if loop-block is chest:
+				send "&6There is a chest at %location of loop-block%."
+
+== expression blocks direction location to number = Row of blocks
+-- A ladder of ten blocks above you.
+command /tower-up:
+	permission: my.build
+	trigger:
+		loop blocks above player until 10:
+			set loop-block to scaffolding
+-- A path in front of you.
+command /path:
+	permission: my.build
+	trigger:
+		loop blocks in front of player to 8:
+			set block below loop-block to dirt path
+-- A tunnel for the railway.
+command /tunnel:
+	permission: my.build
+	trigger:
+		loop blocks in front of player to 15:
+			set loop-block to air
+			set block above loop-block to air
+
+== expression block data of blocks = Kind of a block with details
+-- Copies a block with its direction and everything else.
+command /copyblock:
+	trigger:
+		set {copied::%player%} to block data of player's target block
+		send "&aCopied: %{copied::%player%}%"
+
+command /pasteblock:
+	permission: my.build
+	trigger:
+		set block above player's target block to {copied::%player%}
+-- Puts something back after a while.
+on break of glass:
+	set {_data} to block data of event-block
+	set {_place} to location of event-block
+	wait 30 seconds
+	set block at {_place} to {_data}
+-- What is it exactly?
+command /blockinfo:
+	trigger:
+		send "%block data of player's target block%"
+
+== expression block state text of blocks = Detail of a block
+-- Is the door open?
+on right click on oak door:
+	if block property "open" of event-block is "true":
+		send "&7You close the door." to player
+	else:
+		send "&7You open the door." to player
+-- Only ripe wheat may be harvested.
+on break of wheat:
+	if block state "age" of event-block is not "7":
+		cancel event
+		send action bar "&cIt isn't ripe yet." to player
+
+== expression light level = Light level
+-- Where could monsters appear?
+command /isdark:
+	trigger:
+		if light level at player is 0:
+			send "&cIt is dark enough for monsters."
+		else:
+			send "&aLight: %light level at player%"
+-- Night vision in caves.
+every 10 seconds:
+	loop all players:
+		if light level at loop-player < 4:
+			if loop-player has permission "my.vip":
+				apply night vision to loop-player for 15 seconds
+-- Torches place themselves in the dark.
+on break of stone:
+	if light level at player < 3:
+		if player's inventory contains torch:
+			wait 1 tick
+			set event-block to torch
+			remove 1 torch from player's inventory
+
+== expression biome of locations = Biome of a place
+-- Where are you?
+command /biome:
+	trigger:
+		send "&aYou are in: %biome of player%"
+-- Only here you find ice cream.
+on break of snow block:
+	if biome of event-block is ice spikes:
+		drop 1 snowball named "&bIce cream" at event-block
+-- Counts the biomes that you have seen.
+every 10 seconds:
+	loop all players:
+		set {biomes::%loop-player%::%biome of loop-player%} to true
+
+command /mybiomes:
+	trigger:
+		send "You know %size of {biomes::%player%::*}% biomes."
+
+== expression highest block at locations = Highest block
+-- Up to the surface.
+command /top:
+	trigger:
+		teleport player to location above highest block at player
+		send "&eBack in the sun."
+-- How deep are you?
+command /depth:
+	trigger:
+		set {_top} to y-coordinate of highest block at player
+		send "&7%rounded {_top} - player's y-coordinate% blocks below the surface."
+-- Lands softly on the roof.
+command /random-place:
+	cooldown: 1 minute
+	trigger:
+		set {_x} to random integer between -500 and 500
+		set {_z} to random integer between -500 and 500
+		set {_place} to location({_x}, 64, {_z})
+		teleport player to location above highest block at {_place}
+
+== expression world text = World by its name
+-- One command for each world.
+command /nether:
+	permission: my.worlds
+	trigger:
+		teleport player to spawn of world "world_nether"
+command /overworld:
+	permission: my.worlds
+	trigger:
+		teleport player to spawn of world "world"
+-- Night in one world only.
+command /dark-end:
+	permission: my.worlds
+	trigger:
+		set time in world "world_the_end" to 0:00
+-- Who is in the End?
+command /end-players:
+	trigger:
+		send "&5In the End: %all players in world "world_the_end"%"
+
+== expression world of locations = World of someone
+-- Only in the normal world can you set a home.
+command /homehere:
+	trigger:
+		if player's world is not world "world":
+			send "&cNot in %player's world%!"
+			stop
+		set {home::%player%} to player's location
+-- Are you in the same world?
+command /same <player>:
+	trigger:
+		if world of player is world of arg-1:
+			send "&aYes, you can meet."
+		else:
+			send "&7No, %arg-1% is in %world of arg-1%."
+-- Good weather, but only where you are.
+command /sunhere:
+	permission: my.weather
+	trigger:
+		set weather in player's world to clear
+
+== expression worlds = All worlds
+-- How many players are in each world?
+command /worlds:
+	trigger:
+		loop all worlds:
+			send "&e%loop-world%&7: %size of all players in loop-world%"
+-- Clears the arrows everywhere.
+command /clear-arrows:
+	permission: my.clear
+	trigger:
+		loop all worlds:
+			delete all arrows in loop-world
+-- The same rule everywhere.
+on server start:
+	loop all worlds:
+		set difficulty of loop-world to normal
+
+== expression spawn = Spawn
+-- Back to where everything began.
+command /spawn:
+	cooldown: 30 seconds
+	trigger:
+		teleport player to spawn
+		send "&aWelcome at the spawn."
+-- Protects it against explosions.
+on explode:
+	if distance between explosion location and spawn < 60:
+		cancel event
+-- Protects the blocks around it.
+on break:
+	if distance between event-block and spawn < 20:
+		if player is not op:
+			cancel event
+			send "&cThe spawn is protected." to player
+
+== expression time = Time in a world
+-- What time is it in the game?
+command /time-now:
+	trigger:
+		send "&eIt is %time in player's world%."
+-- One hour more each time.
+command /later:
+	permission: my.time
+	trigger:
+		add 1 hour to time in world "world"
+-- Shops close at night.
+command /market:
+	trigger:
+		if time in world "world" is between 8:00 and 18:00:
+			send "&aThe market is open."
+		else:
+			send "&cClosed. Come back at 8."
+
+== expression weather = Weather in a world
+-- How is the weather?
+command /weather-now:
+	trigger:
+		send "&bWeather: %weather in player's world%"
+-- Somebody turns the wheel of the weather.
+command /random-weather:
+	permission: my.weather
+	trigger:
+		set weather to random element of clear, rain and thunder
+-- Changes it in the Overworld only.
+command /thunder-now:
+	permission: my.weather
+	trigger:
+		set weather in world "world" to thunder
+
+== expression tps = Ticks per second
+-- Is the server fast enough?
+command /lag:
+	trigger:
+		if tps >= 19:
+			send "&aAll good: %tps%"
+		else if tps >= 15:
+			send "&eA little slow: %tps%"
+		else:
+			send "&cVery slow: %tps%"
+-- Removes lying items when it gets too slow.
+every 1 minute:
+	if tps < 14:
+		delete all dropped items
+		broadcast "&cItems on the ground were removed, because the server is slow."
+-- Shows it to operators all the time.
+every 5 seconds:
+	loop all ops:
+		if loop-value is online:
+			send action bar "&7TPS: %tps%" to loop-value
+
+== expression minecraft version = Minecraft version
+-- Which version do you need to join?
+command /version:
+	trigger:
+		send "&7This server runs Minecraft %minecraft version%."
+-- Shows it in the list of players.
+on join:
+	set tab list footer of player to "&8Minecraft %minecraft version%"
+
+== expression skript version = Skript version
+-- For reports of mistakes.
+command /scriptversion:
+	permission: my.admin
+	trigger:
+		send "Skript %skript version% on Minecraft %minecraft version%"
+-- A line in the log at each start.
+on server start:
+	log "Scripts run with Skript %skript version%"
+
+== expression script = Name of the script
+-- Messages that say where they come from.
+command /debug:
+	permission: my.admin
+	trigger:
+		send "&7[%script name%] Players: %player count%"
+-- Tells who has turned it off.
+on unload:
+	send "&7%script name% is off now." to all ops
+
+== expression vector number number number = Vector
+-- Straight up.
+command /hop:
+	trigger:
+		push player along vector 0, 1, 0
+-- A place that is moved by three numbers.
+command /corner-stone:
+	permission: my.build
+	trigger:
+		set {_v} to vector 5, 0, 5
+		set block at player's location ~ {_v} to chiseled stone bricks
+-- Every mob near you flies up.
+command /up-with-them:
+	permission: my.fun
+	trigger:
+		loop all cows in radius 10 of player:
+			set velocity of loop-value to vector 0, 1.5, 0
+
+== expression vector from location to location = Vector from one place to another
+-- Pulls you towards the block that you look at.
+on right click with tripwire hook:
+	set {_pull} to vector from player to player's target block
+	push player along normalized {_pull} with speed 2
+-- How far, in each direction?
+command /way <player>:
+	trigger:
+		set {_v} to vector from player to arg-1
+		send "East: %rounded x of {_v}%, up: %rounded y of {_v}%, south: %rounded z of {_v}%"
+-- Throws attackers back.
+on damage of player by player:
+	set {_away} to vector from victim to attacker
+	push attacker along normalized {_away} with speed 1
+
+== expression vector from yaw number and pitch number = Vector from yaw and pitch
+-- Always to the west, a bit up.
+command /west:
+	trigger:
+		push player along vector from yaw 90 and pitch -20 with speed 1.5
+-- Snow in all directions.
+command /snowstorm:
+	permission: my.snow
+	trigger:
+		loop 12 times:
+			make player shoot a snowball
+			set velocity of last shot projectile to vector from yaw (loop-number * 30) and pitch -10
+
+== expression vector of locations = Look direction
+-- Flies where you look, as long as you hold a feather.
+every 2 ticks:
+	loop all players:
+		if loop-player is holding a feather:
+			if loop-player is sneaking:
+				set velocity of loop-player to look direction of loop-player
+-- A place as three numbers.
+command /asvector:
+	trigger:
+		send "%vector of player's location%"
+
+== expression normalized vectors = Normalized vector
+-- The same push, however far away the other one is.
+command /pull <player>:
+	permission: my.pull
+	trigger:
+		set {_v} to vector from arg-1 to player
+		push arg-1 along normalized {_v} with speed 1.5
+-- Shows what it does.
+command /shorten:
+	trigger:
+		set {_v} to vector(3, 0, 4)
+		send "Length before: %vector length of {_v}%"
+		send "Length after: %vector length of normalized {_v}%"
+
+== expression vector length of vectors = Length of a vector
+-- How fast are you?
+command /howfast:
+	trigger:
+		send "&eSpeed: %vector length of player's velocity%"
+-- Only strong hits make a sound.
+on projectile hit:
+	if vector length of velocity of projectile > 2:
+		play sound "block.anvil.land" at hit location
+-- How long is the way, straight through the air?
+command /beeline:
+	trigger:
+		set {_way} to vector from player to spawn
+		send "%rounded vector length of {_way}% blocks to the spawn"
+
+== expression vector dot vector = Dot product
+-- Is the mob in front of you or behind you? More than 0 means in front.
+command /infront:
+	trigger:
+		set {_to} to vector from player to nearest cow to player
+		if look direction of player dot {_to} > 0:
+			send "&aThere is a cow in front of you."
+		else:
+			send "&7There is a cow behind you."
+-- Two vectors at a right angle give 0.
+command /right-angle:
+	trigger:
+		set {_a} to vector(1, 0, 0)
+		set {_b} to vector(0, 0, 1)
+		send "%{_a} dot {_b}%"
+
+== expression vector cross vector = Cross product
+-- A step to the side, whichever way you look.
+command /sidestep:
+	trigger:
+		set {_side} to look direction of player cross vector(0, 1, 0)
+		push player along normalized {_side} with speed 0.8
+-- East and south give up or down.
+command /crossed:
+	trigger:
+		set {_c} to vector(1, 0, 0) cross vector(0, 0, 1)
+		send "That is %{_c}%."
+
+== expression angle between vector and vector = Angle between vectors
+-- Do you look at the mob?
+command /aiming:
+	trigger:
+		set {_to} to vector from player's eye location to nearest sheep to player
+		if angle between look direction of player and {_to} < 15:
+			send "&aYou look at the sheep."
+		else:
+			send "&7You look somewhere else."
+-- How steep do you look up?
+command /steep:
+	trigger:
+		send "%rounded angle between look direction of player and vector(0, 1, 0)% degrees from straight up"
+
+== expression x of vectors = One number of a vector
+-- Takes the height out of a push, so nobody flies.
+on damage of player by player:
+	set {_v} to vector from attacker to victim
+	push victim along vector(x of {_v}, 0, z of {_v}) with speed 0.5
+-- Are you falling?
+every 5 ticks:
+	loop all players:
+		if y component of loop-player's velocity < -1:
+			send action bar "&cAaaaah!" to loop-player
+-- Changes only the speed upwards and leaves the rest.
+command /soft-landing:
+	trigger:
+		set {_v} to player's velocity
+		set player's velocity to vector(x of {_v}, -0.1, z of {_v})
+
+== expression random vector = Random vector
+-- Popcorn!
+command /popcorn:
+	permission: my.fun
+	trigger:
+		loop all chickens in radius 10 of player:
+			push loop-value along random vector with speed 1
+-- Drunk after too much honey.
+on consume of honey bottle:
+	loop 5 times:
+		push player along random vector with speed 0.3
+		wait 1 second
+-- Presents fly in all directions.
+command /presents:
+	permission: my.fun
+	trigger:
+		loop 8 times:
+			drop cookie at location above player
+			set velocity of last spawned entity to random vector
+
+== expression vectors rotated around x axis by number = Rotated vector
+-- Three snowballs next to each other.
+on right click with snow block:
+	set {_look} to look direction of player
+	loop -15, 0 and 15:
+		make player shoot a snowball
+		set velocity of last shot projectile to {_look} rotated around y-axis by loop-value degrees
+-- Turns something step by step.
+command /quarter:
+	trigger:
+		set {_v} to vector(1, 0, 0)
+		loop 4 times:
+			send "%{_v}%"
+			set {_v} to {_v} rotated around y-axis by 90

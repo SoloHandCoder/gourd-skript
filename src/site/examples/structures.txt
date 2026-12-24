@@ -1,0 +1,752 @@
+== structure command = Command
+| command /<name> <arguments>:
+|     description: <text>
+|     usage: <text>
+|     aliases: /<name>, /<name>
+|     permission: <text>
+|     permission message: <text>
+|     executable by: players and console
+|     cooldown: <timespan>
+|     cooldown message: <text>
+|     cooldown bypass: <permission>
+|     trigger:
+: Makes a new command. Only `trigger:` is needed. Arguments stand in `< >` with their type; those in `[ ]` can be left out, and `=` gives the value for that case.
+: In the trigger they are `arg-1`, `arg-2` and so on. With a name, as in `<amount: number>`, the argument is also the variable `{_amount}`.
+-- The shortest command there is: one line that answers.
+command /rules:
+	trigger:
+		send "&eBe kind, don't steal, have fun."
+-- A command with two arguments that have names. The message can be left out.
+command /gift <friend: player> <present: item> [<text="Have fun!">]:
+	description: Sends a present
+	executable by: players
+	trigger:
+		give {_present} to {_friend}
+		send "&d%player% sent you %{_present}%: &f%arg-3%" to {_friend}
+-- Only for people with a permission, and only once in ten minutes.
+command /daylight:
+	permission: my.daylight
+	permission message: &cOnly helpers can do this.
+	cooldown: 10 minutes
+	cooldown message: &cWait %remaining time%.
+	trigger:
+		set time in world "world" to 7:00
+		broadcast "&e%player% has brought back the sun."
+
+== structure function = Function
+| function <name>(<name>: <type>, <name>: <type> = <value>):
+| function <name>(<name>: <type>) :: <type>:
+: A piece of script with a name that you can use in many places. After `::` stands the type of what it gives back with `return`. Its arguments are local variables inside.
+-- Does the same thing for whoever you name.
+function reward(p: player, amount: number = 1):
+	give {_p} {_amount} of diamond
+	play sound "entity.player.levelup" to {_p}
+
+on first join:
+	reward(player)
+
+on level up:
+	reward(player, 3)
+-- Calculates something and gives it back.
+function with_tax(price: number) :: number:
+	return {_price} * 1.2
+
+command /price <number>:
+	trigger:
+		send "With tax that is %with_tax(arg-1)% coins."
+-- Answers with true or false, so you can use it in a condition.
+function is_vip(p: player) :: boolean:
+	return whether {_p} has permission "my.vip"
+
+on join:
+	if is_vip(player) is true:
+		broadcast "&6VIP %player% is here!"
+
+== structure options = Options
+| options:
+|     <name>: <value>
+: Words that are replaced everywhere in the file before it is read. Write `{@name}` where the value should stand. Good for everything that people may want to change.
+-- Keeps the prefix of all messages in one place.
+options:
+	prefix: &8[&6Shop&8]&f
+
+command /hours:
+	trigger:
+		send "{@prefix} We are open all day."
+		send "{@prefix} Type /shop to buy something."
+-- Numbers work, too, and so does any other piece of a line.
+options:
+	price: 50
+	present: 3 golden apples
+
+command /apples:
+	trigger:
+		if {coins::%player%} ? 0 < {@price}:
+			send "&cYou need {@price} coins."
+			stop
+		remove {@price} from {coins::%player%}
+		give player {@present}
+-- Settings that others can change without reading the whole script.
+options:
+	spawn protection: 30
+	builder: my.build
+
+on place:
+	if player is within {@spawn protection} blocks of spawn:
+		if player doesn't have permission "{@builder}":
+			cancel event
+			send "&cPlease build somewhere else." to player
+
+== structure variables = Variables with a first value
+| variables:
+|     {<name>} = <value>
+: Gives values to variables that aren't set yet. With `%player%` in the name it counts for every player.
+-- Everyone begins with 100 coins.
+variables:
+	{coins::%player%} = 100
+
+command /coins:
+	trigger:
+		send "You have &6%{coins::%player%}% coins&f."
+-- A counter that begins at 0 and a text that an admin can change later.
+variables:
+	{visits} = 0
+	{news} = "There is nothing new."
+
+on join:
+	add 1 to {visits}
+	send "Visit number %{visits}%. News: %{news}%" to player
+-- Settings that a command can change later.
+variables:
+	{pvp} = true
+
+command /pvp:
+	permission: my.pvp
+	trigger:
+		set {pvp} to whether {pvp} is false
+		broadcast "&eFights between players: %{pvp}%"
+
+on damage of player by player:
+	if {pvp} is false:
+		cancel event
+
+== structure aliases = Own names for items
+| aliases:
+|     <name> = <item>, <item>
+: Gives a group of items or blocks a name of your own. You can use it wherever an item can stand.
+-- One name for all blocks that are worth something.
+aliases:
+	treasure = diamond ore, emerald ore, ancient debris
+
+on break of treasure:
+	broadcast "&b%player% has found something good!"
+-- Blocks that nobody may place.
+aliases:
+	dangerous blocks = tnt, respawn anchor, end crystal
+
+on place of dangerous blocks:
+	if player isn't op:
+		cancel event
+		send "&cThat is too dangerous." to player
+-- Snacks for a small shop.
+aliases:
+	snack = cookie, sweet berries, pumpkin pie
+
+on consume of snack:
+	add 1 to {snacks::%player%}
+	send action bar "&6Snack number %{snacks::%player%}%" to player
+
+== type number = Number
+| number
+| integer
+: A number, with or without a decimal point. `integer` as the type of an argument allows only whole numbers.
+-- A command that asks for a whole number.
+command /double <integer>:
+	trigger:
+		send "Twice as much is %arg-1 * 2%."
+-- Numbers can be kept in variables and changed.
+on break of stone:
+	add 1 to {mined::%player%}
+	if {mined::%player%} is 1000:
+		send "&6A thousand stones! Your back must hurt." to player
+-- Numbers with a decimal point.
+command /half <number>:
+	trigger:
+		send "Half of %arg-1% is %arg-1 / 2%."
+
+== type boolean = Boolean
+| boolean
+: True or false. `yes`, `no`, `on` and `off` aren't the same: write `true` and `false`.
+-- A switch for the whole server.
+command /pvp <boolean>:
+	permission: my.pvp
+	trigger:
+		set {pvp} to arg-1
+		broadcast "Fights are allowed now: %{pvp}%"
+
+on damage of player by player:
+	if {pvp} is false:
+		cancel event
+-- Turns the switch over: what was true becomes false.
+command /night-vision:
+	trigger:
+		if {vision::%player%} is true:
+			set {vision::%player%} to false
+			remove night vision from player
+		else:
+			set {vision::%player%} to true
+			apply night vision to player for 1 hour
+-- A command that asks for yes or no.
+command /sounds <boolean>:
+	trigger:
+		set {quiet::%player%} to whether arg-1 is false
+		send "&7Sounds are %"on" if arg-1 is true else "off"%."
+
+== type text = Text
+| text
+| string
+: Letters in quotes. Between percent signs you can put in something, and `&a` or `<green>` makes it coloured.
+-- A text as the last argument takes everything that is left.
+command /shout <text>:
+	trigger:
+		broadcast "&c&l%player% shouts: %arg-1%"
+-- Puts a text together from pieces.
+on join:
+	set {_greeting} to "Good evening"
+	if it is day:
+		set {_greeting} to "Good morning"
+	send "%{_greeting}%, %player%!" to player
+
+== type player = Player
+| player
+| offline player
+: Someone on the server. As the type of an argument, `offline player` also allows people who aren't online now but were here before.
+-- The argument must be someone who is online.
+command /wave <player>:
+	trigger:
+		send "&e%player% waves at you." to arg-1
+		send "You wave at %arg-1%."
+-- Works for people who are offline, too.
+command /lastseen <offline player>:
+	trigger:
+		send "%arg-1% was here %time since last login of arg-1% ago."
+-- Several people in one variable.
+command /friends <players>:
+	trigger:
+		set {friends::%player%::*} to arg-1
+		send "&aYour friends: %{friends::%player%::*}%"
+
+== type entity = Entity
+| entity
+| living entity
+| projectile
+: Everything that can move: mobs, players, arrows, dropped items, boats and so on.
+-- The mob you look at gets a name.
+command /namemob <text>:
+	trigger:
+		if player's target is not set:
+			send "&cLook at a mob first."
+			stop
+		set display name of player's target to arg-1
+-- A function that works with any mob or player.
+function launch_up(e: entity):
+	push {_e} upwards with speed 2
+	play sound "entity.firework_rocket.launch" at {_e}
+
+on right click on a cow:
+	launch_up(event-entity)
+-- Whoever is hurt, player or mob, bleeds a little.
+on damage:
+	draw 5 of red dust at victim
+
+== type block = Block
+| block
+: One block in the world. Blocks have a kind, a place and details such as `facing`.
+-- Says what you clicked on.
+on right click on stone:
+	send "This is %event-block% at %location of event-block%." to player
+-- Turns every block around you into gold for a moment.
+command /midas:
+	trigger:
+		loop blocks in radius 2 around player:
+			if loop-block is solid:
+				set loop-block to gold block
+-- Remembers one block and changes it back later.
+on right click with blaze powder:
+	set {_place} to location of event-block
+	set {_was} to block data of event-block
+	set block at {_place} to netherrack
+	wait 5 seconds
+	set block at {_place} to {_was}
+
+== type location = Location
+| location
+| position
+: A place in a world: three coordinates, and where someone looks.
+-- Remembers a place and brings people there.
+command /setmeeting:
+	permission: my.meeting
+	trigger:
+		set {meeting} to player's location
+		send "Saved."
+
+command /meeting:
+	trigger:
+		teleport player to {meeting}
+-- A place by its numbers.
+on first join:
+	teleport player to location(100, 70, -30)
+-- How far away is a saved place?
+command /campfar:
+	trigger:
+		if {camp::%player%} is set:
+			send "&7%rounded distance between player and {camp::%player%}% blocks"
+		else:
+			send "&cYou have no camp."
+
+== type world = World
+| world
+: One of the worlds: `world`, `world_nether` and `world_the_end`.
+-- Nobody sleeps through the Nether.
+on world change:
+	if player's world is world "world_nether":
+		send "&cIt is hot here. Mind your step." to player
+-- A command that takes the name of a world.
+command /visit <world>:
+	permission: my.visit
+	trigger:
+		teleport player to spawn of arg-1
+
+== type item = Item
+| item
+| item type
+: Something you can carry, with an amount, a name, a lore and enchantments. Write it as people say it: `5 diamonds`, `a stone sword of sharpness 2`.
+-- A starter kit.
+on first join:
+	give player stone sword, 16 bread and 8 torches
+-- A command that gives any item.
+command /i <item>:
+	permission: my.items
+	trigger:
+		give arg-1 to player
+		send "Here you are: %arg-1%"
+-- A group of items: every kind of log counts.
+on break of log:
+	give player 1 emerald
+
+== type vector = Vector
+| vector
+: Three numbers for a direction with a length: x (east), y (up) and z (south).
+-- Throws a player up and a bit to the east.
+on walking on slime block:
+	set velocity of player to vector(0.3, 1.2, 0)
+-- A place three blocks above your head.
+command /glowstone:
+	trigger:
+		set {_above} to player's location ~ vector(0, 3, 0)
+		set block at {_above} to glowstone
+-- Three numbers in one variable.
+on load:
+	set {-wind} to vector(0.4, 0.1, 0)
+
+on right click with white wool:
+	push player along {-wind}
+
+== type timespan = Time span
+| timespan
+: How long something takes: `5 seconds`, `1 minute and 30 seconds`, `2 days`, `10 ticks`. A second has 20 ticks.
+-- Waits, and then says something.
+on join:
+	wait 5 seconds
+	send "&7Did you know? /rules shows the rules." to player
+-- A time as the argument of a command.
+command /remindme <timespan> <text>:
+	trigger:
+		send "All right, in %arg-1%."
+		wait arg-1
+		send "&eDon't forget: %arg-2%" to player
+-- Times can be added and compared.
+command /event-length:
+	trigger:
+		set {_all} to 45 minutes + 30 seconds
+		send "The event takes %{_all}%."
+		if {_all} is greater than 40 minutes:
+			send "Bring something to eat."
+
+== type date = Date
+| date
+: A moment in real life, such as `now`. You can compare dates and calculate with time spans.
+-- One present each day.
+command /present:
+	trigger:
+		if {present::%player%} was less than 1 day ago:
+			send "&cCome back tomorrow."
+			stop
+		set {present::%player%} to now
+		give player 3 emeralds
+-- Counts down to New Year.
+command /newyear:
+	trigger:
+		send "Still %time until date(2030, 1, 1)% until 2030."
+-- When does the holiday begin?
+command /holiday:
+	trigger:
+		set {_start} to date(2030, 7, 20)
+		if now < {_start}:
+			send "&eOnly %time until {_start}% to go!"
+		else:
+			send "&eIt has begun!"
+
+== type time = Time of day
+| time
+: The time on the clock of a world, such as `18:00` or `7:30 am`.
+-- Something that happens in every night of the game.
+at 23:00 in world "world":
+	broadcast "&8The witches are out."
+-- Shows the time above the hotbar.
+every 5 seconds:
+	loop all players:
+		send action bar "&e%time in loop-player's world%" to loop-player
+-- Shops that are open during the day.
+on right click on emerald block:
+	if time in player's world is between 7:00 and 19:00:
+		send "&aThe shop is open." to player
+	else:
+		send "&cThe shop opens at 7:00." to player
+
+== type gamemode = Game mode
+| gamemode
+: `survival`, `creative`, `adventure` or `spectator`.
+-- A short command to change it.
+command /gm <gamemode>:
+	permission: my.gm
+	trigger:
+		set player's gamemode to arg-1
+		send "You are in %arg-1% now."
+-- Builders keep creative, everyone else gets survival.
+on join:
+	if player doesn't have permission "my.builder":
+		set player's gamemode to survival
+-- Only people in survival can win.
+on pick up of nether star:
+	if player's gamemode is survival:
+		broadcast "&6%player% has found the star!"
+	else:
+		cancel event
+
+== type color = Colour
+| color
+: A colour by its name, such as `red`, `light blue` or `lime`, or any mix with `rgb()`.
+-- Fireworks in the colours of your team.
+command /party:
+	trigger:
+		launch firework coloured lime and yellow above player
+-- Red dust when someone is hurt.
+on damage of player:
+	draw 15 of red dust at victim
+-- A colour as the argument of a command.
+command /dustcolor <color>:
+	trigger:
+		draw 20 of arg-1 dust above player
+
+== type entitytype = Kind of mob
+| entity type
+: A kind of mob or other entity, such as `zombie`, `pig` or `arrow`. With `monster` or `animal` you mean many at once.
+-- Spawns whatever you name.
+command /mob <entity type>:
+	permission: my.mob
+	trigger:
+		spawn arg-1 at player's target block
+-- Different messages for different mobs.
+on death of a creeper:
+	if attacker is a player:
+		send "&aIt won't blow up anything any more." to attacker
+-- How many of them are near you?
+command /count-near:
+	trigger:
+		send "Cows: %size of all cows in radius 20 of player%"
+		send "Monsters: %size of all monsters in radius 20 of player%"
+
+== type enchantment = Enchantment
+| enchantment
+: An enchantment by its name, with a level if you like: `sharpness 5`, `silk touch`, `mending`.
+-- Adds an enchantment to what you hold.
+command /addenchant <enchantment>:
+	permission: my.enchant
+	trigger:
+		enchant player's tool with arg-1
+-- Looks for an enchantment.
+on break of diamond ore:
+	if player's tool is enchanted with silk touch:
+		send "&7Careful hands get the whole block." to player
+
+== type potion effect type = Potion effect
+| potion effect
+: What potions do: `speed`, `slowness`, `night vision`, `jump boost`, `poison` and so on.
+-- A command that takes the name of an effect.
+command /effect-me <potion effect type>:
+	trigger:
+		apply arg-1 to player for 20 seconds
+-- Honey against slowness.
+on consume of honey bottle:
+	remove slowness from player
+
+== type inventory = Inventory
+| inventory
+: What a player carries, or a menu that a script made.
+-- Empties what someone carries.
+command /empty:
+	trigger:
+		clear player's inventory
+		send "All gone."
+-- A menu with one button.
+command /menu:
+	trigger:
+		set {_menu} to chest inventory with 1 row named "&8Menu"
+		set slot 4 of {_menu} to compass named "&aSpawn"
+		open {_menu} to player
+
+on inventory click:
+	if name of event-inventory is "&8Menu":
+		close player's inventory
+		teleport player to spawn
+-- Takes one kind of thing out of it.
+on world change:
+	remove all tnt from player's inventory
+	send "&7No TNT in other worlds." to player
+
+== type slot = Slot
+| slot
+: One place in an inventory. You can use a slot like the item in it, and change it.
+-- Puts something on the head of a player.
+on first join:
+	set player's helmet to leather helmet
+-- Repairs what is in the first place of the hotbar.
+command /fixfirst:
+	trigger:
+		repair slot 0 of player's inventory
+		send "Fixed: %slot 0 of player's inventory%"
+-- What is in the first place?
+command /first-slot:
+	trigger:
+		if slot 0 of player is empty:
+			send "Your first slot is empty."
+		else:
+			send "In your first slot: %slot 0 of player%"
+
+== type bossbar = Boss bar
+| boss bar
+: A bar at the top of the screen, made by a script. Keep it in a variable to change it later.
+-- One bar that everyone sees when they join.
+on load:
+	create yellow boss bar titled "&eDouble money today!"
+	set {-sale} to last created boss bar
+
+on join:
+	show {-sale} to player
+
+on unload:
+	delete boss bar {-sale}
+-- A bar that runs out in ten seconds.
+command /countdown:
+	trigger:
+		create red boss bar titled "&cGet ready" for player
+		set {_bar} to last created boss bar
+		loop 10 times:
+			set progress of {_bar} to 100 - loop-number * 10
+			wait 1 second
+		delete boss bar {_bar}
+
+== type console = Console
+| console
+: The window or log of the server. It can use commands, and you can send texts to it.
+-- Tells the console what happens in the game.
+on break of diamond ore:
+	send "%player% found diamonds at %location of event-block%" to console
+-- A command that only the console can use.
+command /closeserver:
+	executable by: console
+	trigger:
+		broadcast "&cThe server closes in 10 seconds."
+		wait 10 seconds
+		stop the server
+
+== type direction = Direction
+| direction
+: Where something is, seen from a place: `2 blocks above`, `in front of`, `north of`.
+-- A block below your feet, wherever you go.
+on player move:
+	if player is sneaking:
+		if block below player is air:
+			set block below player to glass
+-- A friend appears behind you.
+command /pet:
+	trigger:
+		spawn a wolf 2 blocks behind player
+-- Four torches around you.
+command /torches:
+	trigger:
+		set block 2 blocks north of player to torch
+		set block 2 blocks south of player to torch
+		set block 2 blocks east of player to torch
+		set block 2 blocks west of player to torch
+
+== type damage cause = Damage cause
+| damage cause
+: Why someone lost health: `fall`, `lava`, `fire`, `drowning`, `explosion`, `attack` and so on.
+-- Cats always land on their feet, and so do people with feather boots.
+on damage of player:
+	if damage cause is fall:
+		if name of victim's boots is "&fFeather boots":
+			cancel event
+-- Own words for the ways to die.
+on death of player:
+	if damage cause is lava:
+		set death message to "&6%victim% wanted to swim in lava."
+	else if damage cause is drowning:
+		set death message to "&9%victim% forgot to breathe."
+-- Fire hurts twice as much.
+on damage of player:
+	if damage cause is fire or lava:
+		set damage to damage * 2
+
+== type weather type = Weather
+| weather type
+: `clear`, `rain` or `thunder`.
+-- Keeps the sky blue.
+on weather change to rain:
+	wait 1 second
+	set weather to clear
+	broadcast "&eNo rain today."
+-- A command for the weather.
+command /sky <weather type>:
+	permission: my.sky
+	trigger:
+		set weather in player's world to arg-1
+-- A bonus while it rains.
+on pick up of cod or salmon:
+	if weather in player's world is rain:
+		add 5 to player's experience
+
+== type biome = Biome
+| biome
+: What a place is like: `plains`, `desert`, `dark forest` and so on.
+-- Snow golems like the cold.
+command /snowman:
+	trigger:
+		if biome of player is snowy plains:
+			spawn a snow golem at player
+		else:
+			send "&cIt would melt here."
+-- Tells you when you come into a desert.
+every 10 seconds:
+	loop all players:
+		if biome of loop-player is desert:
+			send action bar "&6You should drink something." to loop-player
+-- Only here you find lilies.
+on break of oak leaves:
+	if biome of event-block is swamp:
+		chance of 10%:
+			drop 1 lily pad at event-block
+
+== type click type = Click type
+| click type
+: How someone clicked: `left`, `right`, `shift left`, `shift right` and so on.
+-- One button that does two things.
+on inventory click:
+	if name of event-inventory is "&8Counter":
+		if click type is left:
+			add 1 to {count::%player%}
+		else if click type is right:
+			remove 1 from {count::%player%}
+		send "%{count::%player%}%" to player
+-- Shows what the game calls your click.
+on click:
+	send action bar "%click type%" to player
+-- Right clicks take the money out, left clicks put it in.
+on inventory click:
+	if name of event-inventory is "Bank":
+		cancel event
+		if click type is right mouse button:
+			if {bank::%player%} ? 0 >= 10:
+				remove 10 from {bank::%player%}
+				add 10 to {coins::%player%}
+		else if click type is left mouse button:
+			if {coins::%player%} ? 0 >= 10:
+				remove 10 from {coins::%player%}
+				add 10 to {bank::%player%}
+
+== type sound = Sound
+| sound
+: A sound of the game, by its name such as `entity.player.levelup` or `block.bell.use`. The names are in quotes.
+-- A bell for everyone.
+command /bell:
+	permission: my.bell
+	trigger:
+		play sound "block.bell.use" to all players
+-- A sound at the place where something happened.
+on place of cake:
+	play sound "entity.player.burp" at event-block
+-- Deep or high: the pitch changes the sound.
+command /tune:
+	trigger:
+		loop 0.6, 0.8, 1, 1.2 and 1.5:
+			play sound "block.note_block.harp" with pitch loop-value to player
+			wait 5 ticks
+
+== type particle = Particle
+| particle
+: The small things that fly around: `heart`, `flame`, `smoke`, `cloud`, `happy villager` and so on.
+-- Hearts for people who pet a cat.
+on right click on a cat:
+	draw 5 heart particles above event-entity
+-- A trail of flames behind sneaking players.
+on player move:
+	if player is sneaking:
+		draw 2 flame particles at player
+-- Smoke where a chest is opened.
+on right click on chest:
+	draw 10 smoke particles above event-block
+
+== type script = Script
+| script
+: A file with a script. Its name is what you write after `/skript reload`.
+-- Says that the file was loaded, with its name.
+on load:
+	log "%script name% is ready"
+-- Shows who made a command.
+command /about:
+	trigger:
+		send "&7This command comes from the file %script name%."
+		send "&7It runs with Skript %skript version%."
+
+== type object = Anything
+| object
+: Any value at all: number, text, player, item and so on. In patterns it means that every type is allowed.
+-- A function that takes anything and shows it.
+function show_everyone(what: object):
+	broadcast "&7It is: &f%{_what}%"
+
+command /showtool:
+	trigger:
+		show_everyone(player's tool)
+		show_everyone(player's level)
+-- A list can hold different things.
+on load:
+	set {-prizes::*} to 5 emeralds, diamond sword and "a hug"
+
+command /prize:
+	trigger:
+		set {_prize} to random element of {-prizes::*}
+		if {_prize} is a text:
+			send "You win %{_prize}%!"
+		else:
+			give {_prize} to player
+-- Asks what a value is before using it.
+command /double-it <text>:
+	trigger:
+		set {_n} to arg-1 parsed as number
+		if {_n} is a number:
+			send "%{_n} * 2%"
+		else:
+			send "%arg-1%%arg-1%"

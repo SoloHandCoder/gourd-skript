@@ -1,0 +1,646 @@
+== event first join = On first join
+-- Gives new players something to start with.
+on first join:
+	give player stone sword, stone pickaxe and 10 bread
+	broadcast "&dSay hello to %player%, who is new here!"
+-- Counts how many different people have been here.
+on first join:
+	add 1 to {visitors}
+	send "&7You are visitor number %{visitors}%." to player
+-- Shows the rules in the middle of the screen.
+on first join:
+	wait 2 seconds
+	send title "&6Welcome" with subtitle "&fPlease read /rules first" to player for 5 seconds
+
+== event join = On join
+-- Changes the message that everyone sees.
+on join:
+	set join message to "&8[&a+&8] &7%player%"
+-- Tells players how long they were away.
+on join:
+	if {left::%player%} is set:
+		send "&7You were away for %time since {left::%player%}%." to player
+-- Tells operators when a helper from your list comes in.
+on join:
+	if {helpers::*} contains player:
+		send "&a%player%, a helper, is here now." to all ops
+
+== event quit = On quit
+-- Changes the message that everyone sees.
+on quit:
+	set quit message to "&8[&c-&8] &7%player%"
+-- Remembers when and where someone left.
+on quit:
+	set {left::%player%} to now
+	set {left place::%player%} to location of player
+-- Cleans up what is only needed while someone plays.
+on quit:
+	delete {-team::%player%}
+	if player count is 1:
+		broadcast "&7The last one turns off the light."
+
+== event chat = On chat
+-- Gives the chat another look.
+on chat:
+	set chat format to "&6%player% &8» &f%message%"
+-- Messages that begin with ! are only for operators.
+on chat:
+	if message starts with "!":
+		cancel event
+		send "&c[Team] %player%: %message%" to all ops
+-- Nobody can shout in capital letters.
+on chat:
+	if message matches "[A-Z !?.,]{9,}":
+		set message to message in lower case
+
+== event command = On command
+-- Turns off a command for everybody but operators.
+on command "/seed":
+	if player isn't op:
+		cancel event
+		send "&cThat is a secret." to player
+-- Writes down who uses which command.
+on command:
+	log "%player%: /%full command%" to file "commands"
+-- No commands during a fight.
+on command:
+	if {-fighting::%player%} is true:
+		if command isn't "msg":
+			cancel event
+			send "&cNot while you are fighting!" to player
+
+== event respawn = On respawn
+-- Brings people back to the place they have saved with /setcamp.
+command /setcamp:
+	trigger:
+		set {camp::%player%} to player's location
+
+on respawn:
+	if {camp::%player%} is set:
+		set respawn location to {camp::%player%}
+-- Something to eat after you died.
+on respawn:
+	wait 1 tick
+	give player 3 bread
+	send "&7Here, eat something first." to player
+-- No fighting for five seconds after you come back.
+on respawn:
+	apply resistance 5 to player for 5 seconds
+	send action bar "&aNobody can hurt you for 5 seconds." to player
+
+== event walk on items = On walking on a block
+-- Jump pads made of slime.
+on walking on slime block:
+	push player upwards with speed 1.5
+	play sound "entity.slime.jump" to player
+-- Gold blocks bring you to the spawn.
+on walking on gold block:
+	teleport player to spawn
+	send "&eWhoosh!" to player
+-- Lava floor: magma sets you on fire even with good boots.
+on step on magma block:
+	ignite player for 3 seconds
+
+== event player turn around = On player move
+-- Nobody leaves the island.
+on player move:
+	if {island} is set:
+		if distance between player and {island} > 100:
+			teleport player to {island}
+			send "&cStay on the island!" to player
+-- Freezes players who are in a list: they can't walk and can't look around.
+on any move:
+	if {-frozen::*} contains player:
+		cancel event
+-- Leaves footprints of snow in the air behind sprinting players.
+on player move:
+	if player is sprinting:
+		draw 3 cloud particles at player
+
+== event teleport = On teleport
+-- A purple cloud where someone appears.
+on teleport:
+	draw 40 portal particles at player
+-- Remembers the last place, for a command /back.
+on teleport:
+	set {-back::%player%} to past location
+
+command /back:
+	trigger:
+		if {-back::%player%} is not set:
+			send "&cThere is no way back."
+			stop
+		teleport player to {-back::%player%}
+-- A sound for others at the place where someone was.
+on teleport:
+	play sound "entity.enderman.teleport" at past location
+
+== event jump = On jump
+-- Counts jumps.
+on jump:
+	add 1 to {jumps::%player%}
+	if {jumps::%player%} mod 100 is 0:
+		send "&aYou have jumped %{jumps::%player%}% times!" to player
+-- Double height on the moon.
+on jump:
+	if player's world is world "world_the_end":
+		push player upwards with speed 0.6
+-- Jumping costs food in the desert.
+on jump:
+	if biome of player is desert:
+		remove 0.5 from player's food level
+
+== event toggle sneak = On sneak toggle
+-- Sneaking players are invisible.
+on sneak toggle:
+	if player is sneaking:
+		make player invisible
+	else:
+		make player visible
+-- Sneak on an emerald block to use it as a lift.
+on sneak toggle:
+	if player is sneaking:
+		if block below player is emerald block:
+			teleport player to location 10 above player
+-- Sneak twice quickly to call your horse.
+on sneak toggle:
+	if player is sneaking:
+		if {-sneaked::%player%} was less than 1 second ago:
+			teleport nearest horse to player to player
+		set {-sneaked::%player%} to now
+
+== event toggle sprint = On sprint toggle
+-- Running makes hungry people even hungrier, so warn them.
+on sprint toggle:
+	if player is sprinting:
+		if player's food level < 4:
+			send action bar "&cYou need something to eat!" to player
+-- A short boost at the start.
+on sprint toggle:
+	if player is sprinting:
+		if player is holding a feather:
+			push player forwards with speed 1
+-- No sprinting in the library.
+on sprint toggle:
+	if player is within 15 blocks of {library}:
+		if player is sprinting:
+			send action bar "&eSlowly, please." to player
+			apply slowness 2 to player for 3 seconds
+
+== event toggle flight = On flight toggle
+-- Double jump: players who may fly get a push instead.
+on flight toggle:
+	if player's gamemode is survival:
+		cancel event
+		push player forwards with speed 0.8
+		push player upwards with speed 0.8
+-- Writes down who flies.
+on flight toggle:
+	log "%player% has started or stopped to fly" to file "flying"
+-- Flying is only for the lobby.
+on flight toggle:
+	if distance between player and spawn > 100:
+		cancel event
+		send "&cYou can only fly near the spawn." to player
+
+== event tool change = On tool change
+-- Shows how many blocks of the new item you still have.
+on tool change:
+	if player's tool is a block:
+		send action bar "&7%item amount of player's tool% left" to player
+-- A bow in your hand makes you slower.
+on tool change:
+	wait 1 tick
+	if player is holding a bow:
+		set player's walk speed to 0.1
+	else:
+		set player's walk speed to 0.2
+-- Tells what a tool is for.
+on tool change:
+	wait 1 tick
+	if player is holding a compass:
+		send action bar "&eRight click opens the menu" to player
+
+== event game mode change = On gamemode change
+-- Nobody takes things from creative into survival.
+on gamemode change to survival:
+	if past gamemode is creative:
+		clear player's inventory
+		send "&7Your creative items are gone." to player
+-- Operators see every change.
+on gamemode change:
+	send "&8%player%: %past gamemode% to %new gamemode%" to all ops
+-- Leaves the game when somebody becomes a spectator.
+on gamemode change:
+	wait 1 tick
+	if player's gamemode is spectator:
+		remove player from {-arena::*}
+		broadcast "&7%player% only watches now."
+
+== event level change = On level change
+-- A small party for every tenth level.
+on level up:
+	if new level mod 10 is 0:
+		broadcast "&a%player% has reached level %new level%!"
+		launch firework coloured lime above player
+-- Tells you what the enchanting table has cost.
+on level down:
+	send "&7That was %old level - new level% levels." to player
+-- Writes the level next to the name in the list of players.
+on level change:
+	wait 1 tick
+	set tab list name of player to "&f%player% &7(%player's level%)"
+
+== event food level change = On food level change
+-- Nobody gets hungry in the spawn area.
+on food level change:
+	if player is within 50 blocks of spawn:
+		cancel event
+-- A warning when the stomach is nearly empty.
+on food level change:
+	if new food level < 3:
+		send "&cYour stomach rumbles." to player
+		play sound "entity.player.burp" to player
+-- Players with a meal plan never go below half.
+on food level change:
+	if player has permission "my.mealplan":
+		if player's food level < 5:
+			set player's food level to 5
+
+== event world change = On world change
+-- Shows a big title for each world.
+on world change:
+	if player's world is world "world_nether":
+		send title "&cThe Nether" with subtitle "&7Good luck" to player
+	else if player's world is world "world_the_end":
+		send title "&dThe End" to player
+-- Fire resistance for the first minute in the Nether.
+on world change:
+	if player's world is world "world_nether":
+		apply fire resistance to player for 1 minute
+-- Lists who is where.
+on world change:
+	broadcast "&7%player% is now in %player's world%."
+
+== event click = On click
+-- A wand that strikes lightning where you look.
+on right click with blaze rod:
+	if player's tool is named "&eStorm wand":
+		strike lightning at player's target block
+-- Any block can be a button: this one is a diamond block.
+on right click on diamond block:
+	send "&bYou touch the diamond and feel rich." to player
+	add 1 to {touched::%player%}
+-- Talk to a villager.
+on right click on villager:
+	cancel event
+	send "&6Villager: &fHmm. Hrrm." to player
+
+== event break = On break
+-- Nobody but operators can break blocks near the spawn.
+on break:
+	if event-block is within 30 blocks of spawn:
+		if player isn't op:
+			cancel event
+			send "&cThe spawn is protected." to player
+-- Breaking stone gives experience.
+on break of stone:
+	add 1 to player's experience
+-- Sometimes there is more in the ore.
+on break of coal ore:
+	chance of 10%:
+		drop 1 diamond at event-block
+		send "&bSomething is shining in there!" to player
+
+== event place = On place
+-- No TNT, and no arguments about it.
+on place of tnt:
+	if player isn't op:
+		cancel event
+		send "&cNo TNT here, sorry." to player
+-- Turns sponges into a present.
+on place of sponge:
+	wait 1 second
+	set event-block to diamond block
+	launch firework coloured blue above event-block
+-- Counts what someone has built.
+on place:
+	add 1 to {built::%player%}
+	send action bar "&7%{built::%player%}% blocks" to player
+
+== event damage items = On block damage
+-- Says that a block can't be broken before someone tries for minutes.
+on block damage:
+	if event-block is obsidian:
+		if player isn't holding a pickaxe:
+			send "&7You need a diamond pickaxe for this." to player
+-- The dragon egg shocks everyone who touches it.
+on damage of dragon egg:
+	damage player by 1 heart
+	send "&5It bites!" to player
+-- Shows how hard a block is to break.
+on block damage:
+	if event-block is obsidian:
+		if player's tool is not any pickaxe:
+			send action bar "&cYou need a pickaxe for that." to player
+
+== event drop = On drop
+-- Nobody can throw away a wand.
+on drop of blaze rod:
+	if name of event-item is "&eStorm wand":
+		cancel event
+		send "&cYou will need it again." to player
+-- An altar: throw a diamond away to get luck.
+on drop of diamond:
+	if player is within 5 blocks of {altar}:
+		apply luck to player for 5 minutes
+		send "&aThe gods like your gift." to player
+-- Warns before something precious is gone.
+on drop of diamond or netherite ingot:
+	send action bar "&eYou have thrown away %event-item%!" to player
+
+== event pick up = On pickup
+-- Counts found emeralds.
+on pickup of emerald:
+	add item amount of event-item to {emeralds::%player%}
+-- Only the winner may pick up the trophy.
+on pickup of golden helmet:
+	if player isn't {winner}:
+		cancel event
+		send action bar "&cThis belongs to %{winner}%" to player
+-- Hot things burn your hands.
+on pick up of magma block:
+	set player on fire for 2 seconds
+	send action bar "&cOuch, hot!" to player
+
+== event inventoryclick = On inventory click
+-- A menu where a click on the red bed ends everything.
+on inventory click:
+	if name of event-inventory is "&8Options":
+		if event-item is red bed:
+			close player's inventory
+			kick player due to "Good night!"
+-- Every slot does something else.
+on inventory click:
+	if name of event-inventory is "&8Kits":
+		if clicked slot number is 0:
+			give player stone sword and 16 bread
+		else if clicked slot number is 1:
+			give player bow and 32 arrows
+		close player's inventory
+-- Nobody takes off the leather cap.
+on inventory click on leather helmet:
+	cancel event
+	send "&7It is glued to your head." to player
+
+== event inventory close = On inventory close
+-- Asks if the shop was too expensive.
+on inventory close:
+	if name of event-inventory is "&8Shop":
+		send "&eCome back when you have more coins!" to player
+-- Opens a menu again until someone has decided.
+on inventory close:
+	if name of event-inventory is "&8Choose your team":
+		if {team::%player%} is not set:
+			wait 1 second
+			open event-inventory to player
+-- A sound for the end.
+on inventory close:
+	if name of event-inventory is "Shop":
+		play sound "block.chest.close" to player
+
+== event inventory open = On inventory open
+-- A sound for every menu.
+on inventory open:
+	play sound "block.chest.open" with volume 0.5 to player
+-- Greets people in the shop.
+on inventory open:
+	if name of event-inventory is "&8Shop":
+		send "&eYou have %{coins::%player%} ? 0% coins." to player
+-- Counts how often the shop is used.
+on inventory open:
+	if name of event-inventory is "Shop":
+		add 1 to {shop visits}
+
+== event eat = On consume
+-- A golden apple makes you glow.
+on consume of golden apple:
+	make player glow
+	wait 10 seconds
+	make player stop glowing
+-- Raw chicken is a bad idea.
+on eat of chicken:
+	send "&2You shouldn't have eaten that raw..." to player
+	poison player for 5 seconds
+-- Milk isn't allowed in the arena.
+on consume of milk bucket:
+	if {-arena::*} contains player:
+		cancel event
+		send "&cNo milk in the arena!" to player
+
+== event arm swing = On arm swing
+-- A magic feather that shoots snowballs.
+on arm swing:
+	if player is holding a feather:
+		make player shoot a snowball with speed 2
+-- How fast can you click? Counts for ten seconds after /clicks.
+command /clicks:
+	trigger:
+		set {-clicks::%player%} to 0
+		send "&aClick as fast as you can!"
+		wait 10 seconds
+		send "&6%{-clicks::%player%}% clicks!" to player
+		delete {-clicks::%player%}
+
+on arm swing:
+	if {-clicks::%player%} is set:
+		add 1 to {-clicks::%player%}
+-- A blind punch into the air makes a wind.
+on arm swing:
+	if player's tool is empty:
+		if player is sneaking:
+			draw 5 cloud particles 2 blocks in front of player
+
+== event damage = On damage
+-- Falling doesn't hurt.
+on damage of player:
+	if damage cause is fall:
+		cancel event
+-- Swords made of wood do ten hearts to zombies.
+on damage of zombie by player:
+	if attacker's tool is wooden sword:
+		set damage to 10
+-- Shows how much health your enemy has left.
+on damage by player:
+	send action bar "&c%health of victim - damage% hearts left" to attacker
+-- Friends can't hurt each other.
+on damage of player by player:
+	if {team::%attacker%} is {team::%victim%}:
+		cancel event
+
+== event death = On death
+-- Counts kills and deaths.
+on death of player:
+	add 1 to {deaths::%victim%}
+	if attacker is a player:
+		add 1 to {kills::%attacker%}
+-- An own message.
+on death of player:
+	set death message to "&7%victim% is having a bad day."
+-- Zombies have pockets.
+on death of zombie:
+	chance of 5%:
+		drop 1 emerald at victim
+
+== event spawn = On spawn
+-- No phantoms.
+on spawn of phantom:
+	cancel event
+-- Some creepers are special.
+on spawn of creeper:
+	chance of 10%:
+		set display name of event-entity to "&aHappy creeper"
+		make event-entity glow
+-- Names for new villagers.
+on spawn of villager:
+	set display name of event-entity to random element of "Ada", "Ben", "Cleo" and "Dan"
+
+== event projectile hit = On projectile hit
+-- Snowballs that really hurt.
+on snowball hit:
+	if hit entity is set:
+		damage hit entity by 2 hearts
+-- Arrows that bring you to where they land.
+on projectile hit:
+	if projectile is an arrow:
+		if shooter is a player:
+			if shooter's tool is named "&5Ender bow":
+				teleport shooter to hit location
+-- Eggs turn stone into cobblestone.
+on egg hit:
+	if hit block is stone:
+		set hit block to cobblestone
+
+== event explode = On explode
+-- Creepers go bang but nothing breaks.
+on explode of creeper:
+	cancel event
+	create a fake explosion at explosion location
+-- TNT is twice as strong in the Nether.
+on explode of tnt:
+	if world of explosion location is world "world_nether":
+		set explosion power to 8
+-- Tells operators where it was.
+on explode:
+	send "&7Explosion at %explosion location%" to all ops
+
+== event load = On load
+-- Sets up what the script needs.
+on load:
+	set {-round} to 0
+	set {-colors::*} to "&a", "&b" and "&e"
+-- Tells operators that a new version of the script is there.
+on load:
+	send "&7[%script name%] loaded." to all ops
+-- Players who are already online need a board, too.
+on load:
+	loop all players:
+		set title of loop-player's scoreboard to "&6My server"
+
+== event unload = On unload
+-- Takes away everything that the script has made.
+on unload:
+	delete {-hologram}
+	loop all players:
+		clear scoreboard of loop-player
+-- Nobody stays frozen when the script is turned off.
+on unload:
+	loop all players:
+		set walk speed of loop-player to 0.2
+	log "%script name% was turned off"
+-- Tells everyone that a game is over.
+on unload:
+	if {-game running} is true:
+		broadcast "&cThe game was stopped."
+
+== event server start = On server start
+-- Remembers since when the server runs, for /uptime.
+on server start:
+	set {-started} to now
+
+command /uptime:
+	trigger:
+		send "The server runs since %time since {-started}%."
+-- Begins every day with a clean sky.
+on server start:
+	set time in world "world" to 7:00
+	make it sunny
+-- Starts a counter from zero each time.
+on server start:
+	set {joins since start} to 0
+	log "The server is ready."
+
+on join:
+	add 1 to {joins since start}
+
+== event server stop = On server stop
+-- Saves how many people were here.
+on server stop:
+	log "The server stops with %player count% players." to file "server"
+-- Kind words at the end.
+on server stop:
+	loop all players:
+		send "&eSee you soon, %loop-player%!" to loop-player
+-- Remembers the time for the next start.
+on server stop:
+	set {stopped} to now
+
+on server start:
+	if {stopped} is set:
+		log "The server was off for %time since {stopped}%."
+
+== event every timespan = Every
+-- News for everyone, one after the other.
+on load:
+	set {-news::*} to "Vote for us!", "Be kind." and "Try /shop."
+	set {-next} to 1
+
+every 5 minutes:
+	broadcast "&e%{-news::%{-next}%}%"
+	add 1 to {-next}
+	if {-next} > size of {-news::*}:
+		set {-next} to 1
+-- A side board that is always up to date.
+every 1 second:
+	loop all players:
+		set line 1 of loop-player's scoreboard to "&7Players: &f%player count%"
+-- Coins for everyone who is online.
+every 10 minutes:
+	loop all players:
+		add 5 to {coins::%loop-player%}
+		send action bar "&6+5 coins" to loop-player
+
+== event at time in real time = At a time
+-- Every evening in the game.
+at 18:30:
+	broadcast "&6The sun goes down. Look for a bed!"
+-- Every day in real life.
+at 20:00 in real time:
+	broadcast "&dHappy hour: everyone gets a cake!"
+	give cake to all players
+-- Only in one world.
+at 0:00 in world "world":
+	spawn 3 of zombie at spawn of world "world"
+
+== event weather change = On weather change
+-- Rain brings food for the fields, says the farmer.
+on weather change to rain:
+	broadcast "&9It begins to rain. The farmers are happy."
+-- Lightning rods won't help: thunder makes everyone a bit scared.
+on weather change to thunder:
+	loop all players:
+		apply slowness to loop-player for 5 seconds
+		send "&8The thunder scares you." to loop-player
+-- Tells everyone what is coming.
+on weather change:
+	broadcast "&bThe weather is now: %new weather%"

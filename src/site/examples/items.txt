@@ -1,0 +1,756 @@
+== condition items is enchanted = Is enchanted
+-- Only plain swords are allowed in the arena.
+on damage of player by player:
+	if attacker's tool is enchanted with sharpness:
+		cancel event
+		send "&cNo sharp swords here." to attacker
+-- Any enchantment at all.
+command /magic:
+	trigger:
+		if player's tool is enchanted:
+			send "&dI can feel the magic."
+		else:
+			send "&7This is just a thing."
+-- Buys only plain tools.
+command /selltool:
+	trigger:
+		if player's tool is enchanted:
+			send "&cThis is too good to be sold."
+		else if player's tool is iron pickaxe:
+			remove iron pickaxe from player's inventory
+			add 5 to {coins::%player%}
+
+== condition items is named texts = Is named
+-- A key that opens one door.
+on right click on dark oak door:
+	if player's tool isn't named "&8Cellar key":
+		cancel event
+		send "&cYou need the cellar key." to player
+-- A bell that calls the waiter.
+on right click with stick:
+	if player's tool is named "&eWaiter":
+		play sound "block.bell.use" at player
+		broadcast "&e%player% would like to order."
+-- A ticket for the train.
+on right click on minecart:
+	if player's tool is named "Train ticket":
+		send "&aHave a good trip!" to player
+	else:
+		cancel event
+		send "&cYou need a ticket." to player
+
+== condition items is block = Is a block
+-- Only blocks may be sold here.
+command /sellblock:
+	trigger:
+		if player's tool is a block:
+			add item amount of player's tool to {coins::%player%}
+			clear player's tool
+		else:
+			send "&cI only buy blocks."
+-- Builds a tower out of what you hold.
+command /tower:
+	trigger:
+		if player's tool is a block:
+			loop integers from 0 to 4:
+				set block at player's target block ~ vector(0, loop-value + 1, 0) to type of player's tool
+-- Shows a hint only for blocks.
+on tool change:
+	wait 1 tick
+	if player's tool is a block:
+		send action bar "&7You can place this." to player
+
+== condition inventory can hold items = Has room for
+-- Nothing gets lost when the bag is full.
+command /reward:
+	cooldown: 1 day
+	trigger:
+		if player's inventory has space for 5 gold ingots:
+			give player 5 gold ingots
+		else:
+			send "&cMake some room first."
+			cancel the cooldown
+-- Drops what doesn't fit.
+command /supplies:
+	permission: my.supplies
+	trigger:
+		loop all players:
+			if loop-player can hold 64 torches:
+				give loop-player 64 torches
+			else:
+				drop 64 torches at loop-player
+-- A present only for those with a free place.
+every 1 hour:
+	loop all players:
+		if loop-player's inventory can hold diamond:
+			give loop-player diamond
+		else:
+			send "&cYour bag was full, so you got no diamond." to loop-player
+
+== effect enchant items with enchantments = Enchant
+-- Sells sharpness for levels.
+command /sharpen:
+	trigger:
+		if player's level < 20:
+			send "&cYou need 20 levels."
+			stop
+		remove 20 from player's level
+		enchant player's tool with sharpness 4
+-- An item in a variable, finished before it is given.
+command /superbow:
+	permission: my.bow
+	trigger:
+		set {_bow} to bow named "&cThe last word"
+		enchant {_bow} with power 5, flame and infinity
+		give {_bow} to player
+-- A lucky enchantment for a found tool.
+on pick up of golden pickaxe:
+	wait 1 tick
+	if player's tool is golden pickaxe:
+		enchant player's tool with fortune 3
+
+== effect disenchant items = Remove enchantments
+-- Gives levels for old magic.
+command /unmagic:
+	trigger:
+		if player's tool is enchanted:
+			disenchant player's tool
+			add 5 to player's level
+		else:
+			send "&cThere is no magic in it."
+-- Plain tools for everyone in the contest.
+command /contest:
+	permission: my.contest
+	trigger:
+		loop all players:
+			disenchant tool of loop-player
+
+== effect repair items = Repair
+-- One repair a day for free.
+command /fix:
+	cooldown: 1 day
+	trigger:
+		repair player's tool
+		play sound "block.anvil.use" to player
+-- Repairs everything you wear.
+command /fixarmor:
+	permission: my.fix
+	trigger:
+		repair player's helmet
+		repair player's chestplate
+		repair player's leggings
+		repair player's boots
+-- An anvil that repairs with a click.
+on right click on anvil:
+	if player is sneaking:
+		cancel event
+		repair player's tool
+		play sound "block.anvil.use" to player
+
+== effect make items unbreakable = Make unbreakable
+-- For a very high price.
+command /forever:
+	trigger:
+		if {coins::%player%} ? 0 < 5000:
+			send "&cThis costs 5000 coins."
+			stop
+		remove 5000 from {coins::%player%}
+		make player's tool unbreakable
+-- An item in a variable.
+on first join:
+	set {_hoe} to wooden hoe named "&aFirst hoe"
+	make {_hoe} unbreakable
+	give {_hoe} to player
+-- A tool for builders.
+command /builderpick:
+	permission: my.build
+	trigger:
+		give player diamond pickaxe
+		make player's tool unbreakable
+
+== effect damage items by number = Wear out an item
+-- Obsidian is hard on tools.
+on break of obsidian:
+	damage player's tool by 20
+-- Every spell uses up the wand.
+on right click with golden hoe:
+	make player shoot a snowball
+	damage player's tool by 1
+-- Using a sword on stone is a bad idea.
+on block damage:
+	if event-block is stone:
+		if player's tool is any sword:
+			damage player's tool by 5
+
+== expression items named text = Item with a name
+-- Coloured names for presents.
+command /trophy <player>:
+	permission: my.trophy
+	trigger:
+		give arg-1 golden helmet named "&6&lWinner of the day"
+-- The buttons of a menu.
+command /choose:
+	trigger:
+		set {_menu} to chest inventory with 1 row named "&8Choose"
+		set slot 2 of {_menu} to lime dye named "&aYes"
+		set slot 6 of {_menu} to red dye named "&cNo"
+		open {_menu} to player
+-- Loot with a name.
+on death of skeleton:
+	chance of 5%:
+		drop bow named "&5Bow of bones" at victim
+
+== expression items with lore texts = Item with a lore
+-- Two lines of text below the name.
+on first join:
+	give player paper named "&eVoucher" with lore "&7Right click to get" and "&7a free cookie."
+
+on right click with paper:
+	if player's tool is named "&eVoucher":
+		remove 1 from item amount of player's tool
+		give player cookie
+-- A price in a shop.
+command /window:
+	trigger:
+		set {_menu} to chest inventory with 1 row named "&8Shop window"
+		set slot 4 of {_menu} to diamond pickaxe with lore "&7Price: &6200 coins"
+		open {_menu} to player
+-- A letter that you can hand over.
+command /letter-to <text>:
+	trigger:
+		give player paper named "&fLetter" with lore "&7From %player%" and "&f%arg-1%"
+
+== expression items of enchantments = Item with enchantments
+-- Written together with the item.
+command /hero:
+	permission: my.hero
+	trigger:
+		give player diamond sword of sharpness 5 and looting 3
+		give player diamond boots of feather falling 4
+-- The enchantment comes from a variable.
+command /enchantedbow <enchantment>:
+	permission: my.hero
+	trigger:
+		give player bow enchanted with arg-1
+-- Reward for the hundredth kill.
+on death of zombie:
+	if attacker is a player:
+		add 1 to {zombie kills::%attacker%}
+		if {zombie kills::%attacker%} is 100:
+			give attacker diamond sword of smite 5
+
+== expression number item = Amount of an item
+-- The player says how many.
+command /bread <integer>:
+	trigger:
+		if arg-1 is between 1 and 16:
+			give player arg-1 of bread
+		else:
+			send "&cFrom 1 to 16."
+-- More for those with a high level.
+command /wages:
+	cooldown: 1 day
+	trigger:
+		set {_n} to player's level + 1
+		give player {_n} of emerald
+-- Random loot.
+on break of stone:
+	chance of 1%:
+		drop (random integer between 1 and 4) of emerald at event-block
+
+== expression unbreakable items = Unbreakable item
+-- A pickaxe for ever.
+command /pick:
+	permission: my.pick
+	trigger:
+		give player unbreakable iron pickaxe named "&7Old friend"
+-- Rods for a fishing contest.
+command /fishing-contest:
+	permission: my.contest
+	trigger:
+		give all players unbreakable fishing rod
+		broadcast "&9Who gets the biggest fish?"
+-- Shears for the farm.
+command /farmkit:
+	cooldown: 1 day
+	trigger:
+		give player unbreakable shears
+		give player 16 wheat seeds
+
+== expression glowing items = Glowing item
+-- Looks enchanted, but is only pretty.
+command /stick:
+	trigger:
+		give player glowing stick named "&bMagic wand"
+-- Shows which button is chosen.
+command /difficulty-menu:
+	trigger:
+		set {_menu} to chest inventory with 1 row named "&8How hard?"
+		set slot 3 of {_menu} to wooden sword named "&aEasy"
+		set slot 5 of {_menu} to glowing iron sword named "&cHard (chosen)"
+		open {_menu} to player
+-- A key that looks special.
+command /key:
+	permission: my.key
+	trigger:
+		give player glowing tripwire hook named "&eGolden key"
+
+== expression items with damage number = Used item
+-- A cheap pickaxe that has seen a lot.
+command /oldpick:
+	trigger:
+		if {coins::%player%} ? 0 >= 3:
+			remove 3 from {coins::%player%}
+			give player iron pickaxe damaged by 200
+-- Zombies drop broken swords.
+on death of zombie:
+	chance of 10%:
+		drop iron sword with damage 230 at victim
+
+== expression skull of players = Head of a player
+-- Your own head as a present.
+command /myhead:
+	cooldown: 1 day
+	trigger:
+		give player skull of player
+-- Heads as a trophy.
+on death of player:
+	if attacker is a player:
+		give attacker skull of victim named "&c%victim%"
+-- A menu with everyone who is online.
+command /faces:
+	trigger:
+		set {_menu} to chest inventory with 6 rows named "&8Players"
+		loop all players:
+			set first empty slot of {_menu} to skull of loop-player named "&e%loop-player%"
+		open {_menu} to player
+
+== expression items without name = Item without extras
+-- Compares only the kind of item.
+command /isplain:
+	trigger:
+		if player's tool is player's tool without anything:
+			send "Nothing special about it."
+		else:
+			send "&dThis is a special one."
+-- Copies a sword, but not its magic.
+command /copyplain:
+	permission: my.copy
+	trigger:
+		give player player's tool without enchantments
+
+== expression name of items = Name
+-- Renames what you hold.
+command /rename <text>:
+	trigger:
+		set name of player's tool to arg-1
+		send "It is called %arg-1% now."
+-- Shows the name of the menu that opens.
+on inventory open:
+	send action bar "&7%name of event-inventory%" to player
+-- Items with a name can't be dropped.
+on drop:
+	if name of event-item is set:
+		cancel event
+
+== expression lore of items = Lore
+-- Signs what you hold.
+command /sign:
+	trigger:
+		set lore of player's tool to "&7Signed by %player%" and "&7%now formatted as "dd.MM.yyyy"%"
+-- Items that belong to someone can't be picked up by others.
+on pickup:
+	if lore of event-item contains "Not yours":
+		cancel event
+-- Reads what stands on an item.
+command /read:
+	trigger:
+		if lore of player's tool is set:
+			send "&7%lore of player's tool%"
+		else:
+			send "Nothing is written on it."
+
+== expression line number of lore of item = Line of a lore
+-- Counts the kills on the sword itself.
+on death of player:
+	if attacker is a player:
+		if attacker's tool is any sword:
+			add 1 to {sword kills::%attacker%}
+			set line 1 of lore of attacker's tool to "&7Kills: %{sword kills::%attacker%}%"
+-- Reads one line.
+command /firstline:
+	trigger:
+		send "It says: %line 1 of lore of player's tool ? "nothing"%"
+
+== expression item amount of items = Amount in the stack
+-- Uses up one of what you hold.
+on right click with glowstone dust:
+	remove 1 from item amount of player's tool
+	apply night vision to player for 1 minute
+-- Doubles a stack.
+command /doubleit:
+	permission: my.double
+	trigger:
+		set {_n} to item amount of player's tool
+		if {_n} <= 32:
+			set item amount of player's tool to {_n} * 2
+-- How many do you hold?
+on tool change:
+	wait 1 tick
+	if item amount of player's tool > 1:
+		send action bar "&7%item amount of player's tool% pieces" to player
+
+== expression type of items = Kind of an item
+-- Looks only at the kind, not at the name or amount.
+command /trade:
+	trigger:
+		if type of player's tool is emerald:
+			remove 1 from item amount of player's tool
+			give player 2 bread
+		else:
+			send "&6Villager: &fI want emeralds!"
+-- Gives back the block that was broken.
+on break of ore:
+	chance of 25%:
+		drop type of event-block at event-block
+
+== expression enchantments of items = Enchantments of an item
+-- Reads what is on your tool.
+command /enchants:
+	trigger:
+		loop enchantments of player's tool:
+			send "&d- %loop-value%"
+-- Copies all of them to another item.
+command /copyenchants:
+	permission: my.copy
+	trigger:
+		enchant slot 1 of player's inventory with enchantments of slot 0 of player's inventory
+		send "&aFrom slot 1 to slot 2."
+-- Counts them.
+command /howmagic:
+	trigger:
+		send "Your tool has %size of enchantments of player's tool% enchantments."
+
+== expression level of enchantment on items = Level of an enchantment
+-- One level more each time.
+command /sharper:
+	permission: my.sharper
+	trigger:
+		set {_level} to sharpness level of player's tool
+		if {_level} >= 5:
+			send "&cIt can't get any sharper."
+			stop
+		if {_level} is 4:
+			enchant player's tool with sharpness 5
+		else:
+			enchant player's tool with sharpness 4
+-- Fortune gives extra coins.
+on break of diamond ore:
+	add level of fortune of player's tool * 5 to {coins::%player%}
+
+== expression damage of items = Used durability
+-- Warns before a tool breaks.
+on break:
+	if player's tool is diamond pickaxe:
+		if damage of player's tool > 1500:
+			send action bar "&cYour pickaxe is nearly broken!" to player
+-- Repairs only a part.
+command /patch:
+	cooldown: 10 minutes
+	trigger:
+		remove 50 from damage of player's tool
+		send "&aA little better."
+-- Finds everything that is worn a lot.
+command /worn:
+	trigger:
+		loop items in player's inventory:
+			if damage of loop-value > 100:
+				send "&e%loop-value% should be repaired."
+
+== expression item of type items = Every item of a group
+-- One bed in each colour.
+command /beds:
+	permission: my.beds
+	trigger:
+		loop items of type bed:
+			give player loop-value
+-- How many kinds of planks are there?
+command /plankcount:
+	trigger:
+		send "There are %size of items of type planks% kinds of planks."
+-- Something from every kind of wood.
+command /random-log:
+	trigger:
+		give player random element of items of type log
+
+== effect create menu text with number row = Make a menu
+-- The lines below it fill the menu.
+command /travel:
+	trigger:
+		create a menu named "&8Where to?" with 1 row:
+			set slot 3 of event-inventory to compass named "&aSpawn"
+			set slot 5 of event-inventory to netherrack named "&cNether"
+			open event-inventory to player
+
+on inventory click:
+	if name of event-inventory is "&8Where to?":
+		if clicked slot number is 3:
+			teleport player to spawn
+		if clicked slot number is 5:
+			teleport player to spawn of world "world_nether"
+-- Opens at the end by itself if you name a player.
+command /emptybox:
+	trigger:
+		create a menu named "&8Nothing here" with 3 rows for player
+
+== effect open inventory to players = Open a menu
+-- A menu that is made once and used by all.
+on load:
+	set {-rules menu} to chest inventory with 1 row named "&8Rules"
+	set slot 3 of {-rules menu} to paper named "&eBe kind"
+	set slot 5 of {-rules menu} to paper named "&eDon't steal"
+
+command /rulesmenu:
+	trigger:
+		open {-rules menu} to player
+-- A click on a block opens it, too.
+on right click on lectern:
+	cancel event
+	open {-rules menu} to player
+
+== effect close inventory to players = Close a menu
+-- One slot is for closing.
+on inventory click:
+	if name of event-inventory is "&8Rules":
+		if clicked slot number is 8:
+			close player's inventory
+-- Nobody shops during a fight.
+on damage of player:
+	close inventory of victim
+-- Closes everything before a scene begins.
+command /scene:
+	permission: my.scene
+	trigger:
+		close inventory of all players
+		send title "&eLook up!" to all players for 3 seconds
+
+== effect drop items = Drop an item
+-- Rain of candy.
+command /candy:
+	permission: my.candy
+	trigger:
+		loop all players:
+			drop 5 cookies 3 blocks above loop-player
+-- Two apples from every tree.
+on break of oak leaves:
+	chance of 3%:
+		drop 2 apples at event-block
+-- Throws a part of the loot onto the floor.
+on death of player:
+	drop 1 bone named "&7Bone of %victim%" at victim
+
+== expression inventory of players = Inventory of a player
+-- Counts, takes and gives.
+command /exchange:
+	trigger:
+		if player's inventory contains 9 iron nuggets:
+			remove 9 iron nuggets from player's inventory
+			add 1 iron ingot to player's inventory
+		else:
+			send "&cYou need 9 nuggets."
+-- Looks into the bag of someone else.
+command /look-into <player>:
+	permission: my.look
+	trigger:
+		send "%arg-1% has: %items in inventory of arg-1%"
+-- Clears it when someone comes into the arena.
+command /enter-arena:
+	trigger:
+		clear player's inventory
+		give player iron sword, bow and 32 arrows
+		teleport player to {arena}
+
+== expression chest inventory named text = New menu
+-- A shop with two things to buy.
+command /buy:
+	trigger:
+		set {_menu} to chest inventory with 3 rows named "&8Little shop"
+		set slot 11 of {_menu} to apple named "&aApple, 2 coins"
+		set slot 15 of {_menu} to cake named "&dCake, 20 coins"
+		open {_menu} to player
+
+on inventory click:
+	if name of event-inventory is "&8Little shop":
+		if clicked slot number is 11:
+			set {_price} to 2
+		else if clicked slot number is 15:
+			set {_price} to 20
+		else:
+			stop
+		if {coins::%player%} ? 0 < {_price}:
+			send "&cYou are too poor." to player
+			stop
+		remove {_price} from {coins::%player%}
+		give player type of event-item
+-- A frame of glass around a menu.
+command /framed:
+	trigger:
+		set {_menu} to chest inventory with 3 rows named "&8Frame"
+		loop integers from 0 to 26:
+			set slot loop-value of {_menu} to black stained glass pane named "&r"
+		set slot 13 of {_menu} to nether star named "&eHello"
+		open {_menu} to player
+
+== expression last created menu = Last created menu
+-- Fills a menu after it was made.
+command /inbox:
+	trigger:
+		create a menu named "&8Inbox" with 2 rows
+		loop {mail::%player%::*}:
+			set first empty slot of last created menu to paper named loop-value
+		open last created menu to player
+-- Keeps it for later.
+on load:
+	create a menu named "&8Vote" with 1 row:
+		set slot 3 of event-inventory to lime wool named "&aYes"
+		set slot 5 of event-inventory to red wool named "&cNo"
+	set {-vote menu} to last created menu
+
+command /votemenu:
+	trigger:
+		open {-vote menu} to player
+
+== expression slot numbers of inventory = Slot
+-- The hotbar has the numbers 0 to 8.
+on respawn:
+	set slot 0 of player's inventory to stone sword
+	set slot 8 of player's inventory to compass
+-- Changes a button while the menu is open.
+on inventory click:
+	if name of event-inventory is "&8Switch":
+		if slot 4 of event-inventory is lime wool:
+			set slot 4 of event-inventory to red wool named "&cOff"
+		else:
+			set slot 4 of event-inventory to lime wool named "&aOn"
+-- The whole first row at once.
+command /blue:
+	trigger:
+		set {_menu} to chest inventory with 2 rows named "&8Blue"
+		set slots (integers from 0 to 8) of {_menu} to blue wool
+		open {_menu} to player
+
+== expression first empty slot of inventory = First empty slot
+-- Puts all warps into a menu, one after the other.
+command /warpmenu:
+	trigger:
+		set {_menu} to chest inventory with 6 rows named "&8Warps"
+		loop {warp::*}:
+			set first empty slot of {_menu} to ender pearl named "&b%loop-index%"
+		open {_menu} to player
+
+on inventory click:
+	if name of event-inventory is "&8Warps":
+		teleport player to {warp::%uncoloured name of event-item%}
+-- Is there still a place?
+command /space-left:
+	trigger:
+		if player's first empty slot is set:
+			send "&aThere is room."
+		else:
+			send "&cYour bag is full."
+
+== expression current inventory = Open menu
+-- Changes a menu for everyone who looks at it.
+every 1 second:
+	loop all players:
+		if name of loop-player's current inventory is "&8Clock":
+			set slot 4 of loop-player's current inventory to clock named "&e%now formatted as "HH:mm:ss"%"
+-- Closes only this menu, no other one.
+command /endvote:
+	permission: my.vote
+	trigger:
+		loop all players:
+			if loop-player's current inventory is {-vote menu}:
+				close loop-player's inventory
+-- Which menu is open?
+command /open-menu <player>:
+	permission: my.admin
+	trigger:
+		if arg-1's current inventory is set:
+			send "%arg-1% looks into %name of arg-1's current inventory ? "a chest"%."
+		else:
+			send "%arg-1% has nothing open."
+
+== expression items in inventories = Items in an inventory
+-- Lists everything.
+command /whatihave:
+	trigger:
+		loop items in player's inventory:
+			send "&7- %loop-value%"
+-- Sells all fish.
+command /sellfish:
+	trigger:
+		set {_coins} to 0
+		loop items in player's inventory:
+			if loop-value is cod or salmon:
+				add item amount of loop-value * 3 to {_coins}
+		remove all cod from player's inventory
+		remove all salmon from player's inventory
+		add {_coins} to {coins::%player%}
+		send "&aYou got %{_coins}% coins."
+-- Finds something with a name.
+command /find-named:
+	trigger:
+		loop items in player's inventory:
+			if name of loop-value is set:
+				send "&7You have: %name of loop-value%"
+
+== expression amount of items in inventory = How many of an item
+-- Pays for all diamonds at once.
+command /selldiamonds:
+	trigger:
+		set {_n} to amount of diamonds in player's inventory
+		if {_n} is 0:
+			send "&cYou have no diamonds."
+			stop
+		remove all diamond from player's inventory
+		add {_n} * 100 to {coins::%player%}
+		send "&aSold: %{_n}%"
+-- How far is the collection?
+on pickup of gold nugget:
+	wait 1 tick
+	send action bar "&e%amount of gold nuggets in player's inventory% of 64" to player
+-- A door that counts.
+on right click on iron block:
+	if amount of iron ingot in player's inventory >= 10:
+		send "&aYou have paid enough." to player
+	else:
+		send "&cYou need 10 iron ingots, and have %amount of iron ingot in player's inventory%." to player
+
+== expression number of rows of inventory = Rows of a menu
+-- The last row is for buttons, however big the menu is.
+command /close-button:
+	trigger:
+		set {_menu} to chest inventory with 4 rows named "&8Box"
+		set {_last} to rows of {_menu} * 9 - 1
+		set slot {_last} of {_menu} to barrier named "&cClose"
+		open {_menu} to player
+-- Shows how big the menu is.
+on inventory open:
+	send action bar "&7%number of rows of event-inventory% rows" to player
+
+== expression viewers of inventory = Who looks at a menu
+-- Tells everyone who has the menu open.
+command /soldout:
+	permission: my.shop
+	trigger:
+		loop viewers of {-shop menu}:
+			send "&cSold out!" to loop-value
+			close loop-value's inventory
+-- Only one at a time.
+command /safe-box:
+	trigger:
+		if size of viewers of {-safe} > 0:
+			send "&cSomeone else is looking into it."
+		else:
+			open {-safe} to player

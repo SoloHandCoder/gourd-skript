@@ -1,0 +1,995 @@
+== condition texts start with texts = Starts with
+-- Private messages with an @ in the chat.
+on chat:
+	if message starts with "@":
+		set {_name} to first element of (message split at " ")
+		set {_to} to player("%{_name} with "@" replaced by ""%")
+		if {_to} is set:
+			cancel event
+			send "&d%player%: %message%" to {_to}
+-- All commands of one kind.
+on command:
+	if full command starts with "world":
+		log "%player% used /%full command%" to file "world"
+-- Members of a group have the same beginning.
+on join:
+	if player's name starts with "Dev_":
+		set prefix of player to "&b[Developer] "
+
+== condition texts end with texts = Ends with
+-- Questions get another colour.
+on chat:
+	if message ends with "?":
+		set chat format to "&e%player% asks: %message%"
+-- Only for guests.
+on join:
+	if player's name ends with "_test":
+		send "&7You use a test account." to player
+-- Makes sure that there is a full stop.
+on chat:
+	if message doesn't end with ".", "!" or "?":
+		set message to "%message%."
+
+== condition texts match texts = Matches a pattern
+-- Only letters and digits, from 3 to 12 of them.
+command /setname <text>:
+	trigger:
+		if arg-1 matches "[A-Za-z0-9]{3,12}":
+			set {name::%player%} to arg-1
+			send "&aHello, %arg-1%!"
+		else:
+			send "&cUse 3 to 12 letters or digits."
+-- No links in the chat; `partially` means that it may stand anywhere.
+on chat:
+	if message partially matches "https?://|www\.":
+		cancel event
+		send "&cNo links, please." to player
+-- A time such as 18:30.
+command /alarm <text>:
+	trigger:
+		if arg-1 matches "[0-2]?[0-9]:[0-5][0-9]":
+			set {alarm::%player%} to arg-1
+			send "&aThe alarm is set to %arg-1%."
+		else:
+			send "&cWrite it like 18:30."
+
+== condition texts is alphanumeric = Only letters and digits
+-- A name for a town that can't break anything.
+command /town <text>:
+	trigger:
+		if arg-1 is alphanumeric:
+			set {town::%player%} to arg-1
+			broadcast "&6%player% has founded %arg-1%!"
+		else:
+			send "&cOnly letters and digits, without spaces."
+-- Finds strange messages.
+on chat:
+	if message is not alphanumeric:
+		if length of message is 1:
+			cancel event
+
+== effect replace texts in objects with text = Replace text
+-- Hides bad words.
+on chat:
+	replace all "stupid" in message with "silly"
+	replace all "darn" in message with "****"
+-- Little pictures for the chat.
+on chat:
+	replace "<3" with "&c❤&f" in message
+	replace ":)" with "&e☺&f" in message
+-- Changes a text in a variable.
+command /slug <text>:
+	trigger:
+		set {_t} to arg-1 in lower case
+		replace all " " in {_t} with "-"
+		send "%{_t}%"
+
+== expression colored texts = Coloured
+-- Players can use colour codes in their messages.
+on chat:
+	if player has permission "my.colors":
+		set message to coloured message
+-- A command that shows what the codes do.
+command /tryout <text>:
+	trigger:
+		send coloured arg-1
+-- The colours of a name for an item.
+command /itemname <text>:
+	permission: my.colors
+	trigger:
+		set name of player's tool to coloured arg-1
+
+== expression uncolored texts = Without colours
+-- Clean text for the log.
+command /advert <text>:
+	permission: my.advert
+	trigger:
+		broadcast coloured arg-1
+		log uncoloured arg-1 to file "adverts"
+-- Compares a name without its colours.
+on right click with paper:
+	if uncoloured name of player's tool is "Ticket":
+		send "&aThis ticket is good." to player
+-- Counts only the letters that you see.
+command /visible <text>:
+	trigger:
+		send "%length of uncoloured arg-1% letters"
+
+== expression join of objects = Join
+-- One line with your own sign in between.
+command /staff:
+	trigger:
+		send "&cOnline: &f%join all ops with " | "%"
+-- Turns a list back into a sentence.
+command /reverse-words <text>:
+	trigger:
+		set {_words::*} to arg-1 split at " "
+		send join reversed {_words::*} with " "
+-- One name on each line.
+command /list-lines:
+	trigger:
+		send join all players with nl
+
+== expression split text at text = Split
+-- Counts words.
+command /words <text>:
+	trigger:
+		set {_words::*} to split arg-1 at " "
+		send "That is %size of {_words::*}% words. The first is %{_words::1}%."
+-- Reads several names, with commas in between.
+command /inviteall <text>:
+	trigger:
+		loop arg-1 split at ",":
+			add trimmed loop-value to {guests::*}
+		send "Guests: %{guests::*}%"
+-- Coordinates in one text.
+command /goto-text <text>:
+	permission: my.goto
+	trigger:
+		set {_p::*} to arg-1 split at "/"
+		set {_x} to {_p::1} parsed as number
+		set {_y} to {_p::2} parsed as number
+		set {_z} to {_p::3} parsed as number
+		if {_z} is set:
+			teleport player to location({_x}, {_y}, {_z})
+		else:
+			send "&cWrite it like 10/70/-20."
+
+== expression length of texts = Length of a text
+-- Not too long, please.
+command /status <text>:
+	trigger:
+		if length of arg-1 > 30:
+			send "&cAt most 30 letters. You have %length of arg-1%."
+			stop
+		set suffix of player to " &7(%arg-1%)"
+-- One coin for each letter.
+command /telegram <player> <text>:
+	trigger:
+		set {_price} to length of arg-2
+		remove {_price} from {coins::%player%}
+		send "&eTelegram: %arg-2%" to arg-1
+-- No spam of single letters.
+on chat:
+	if length of message < 2:
+		cancel event
+		send "&cPlease write a bit more." to player
+
+== expression texts in upper case = Upper and lower case
+-- Shouts.
+command /yell <text>:
+	trigger:
+		broadcast "&c%player%: %arg-1 in upper case%!!!"
+-- The same warp, however you write it.
+command /setplace <text>:
+	permission: my.warps
+	trigger:
+		set {_name} to arg-1 in lowercase
+		set {place names::%{_name}%} to player's location
+		send "Saved as %{_name}%."
+-- Capital letters for the name of a team.
+command /teamtag <text>:
+	trigger:
+		set {tag::%player%} to first 3 characters of arg-1 in upper case
+		send "Your tag is [%{tag::%player%}%]."
+
+== expression texts in proper case = Title case
+-- Every word begins with a capital letter.
+command /house-name <text>:
+	trigger:
+		set {house name::%player%} to arg-1 in title case
+		send "&aYour house: %{house name::%player%}%"
+-- Nice names for items.
+command /label:
+	trigger:
+		set name of player's tool to "&f%"%type of player's tool%" in proper case%"
+-- Writes a name nicely, whatever people type.
+command /realname <text>:
+	trigger:
+		set {real name::%player%} to arg-1 in proper case
+		send "Nice to meet you, %{real name::%player%}%."
+
+== expression part of texts between number and number = Part of a text
+-- The letters from 1 to 3.
+command /short <text>:
+	trigger:
+		send "In short: %substring of arg-1 from 1 to 3%."
+-- Hides the middle of a word.
+command /mask <text>:
+	trigger:
+		set {_last} to length of arg-1
+		send "%character at 1 of arg-1%...%part of arg-1 from {_last} to {_last}%"
+-- A long message only in short.
+on chat:
+	if length of message > 100:
+		set message to "%part of message from 1 to 100%..."
+
+== expression first character of texts = First or last letters
+-- Puts three letters of the name in front of it, as a badge.
+on join:
+	set tab list name of player to "&7[%first 3 characters of player's name%] &f%player%"
+-- Checks the last letter.
+on chat:
+	if last character of message is "!":
+		play sound "block.note_block.pling" to player
+-- Initials for a flag.
+command /initial:
+	trigger:
+		give player white banner named "&f%first character of player's name%"
+
+== expression character at numbers in text = Letter at a place
+-- Spells a word.
+command /spell <text>:
+	trigger:
+		loop integers from 1 to length of arg-1:
+			send title "&e%character at loop-value of arg-1%" to player for 1 second
+			wait 1 second
+-- The first letter decides the team.
+on first join:
+	set {_letter} to 1st character of player's name
+	send "&7You are in house %{_letter in upper case}%." to player
+-- Is the second letter a vowel?
+command /vowel <text>:
+	trigger:
+		set {_l} to character at 2 in arg-1
+		if {_l} is "a", "e", "i", "o" or "u":
+			send "Yes, %{_l}%."
+		else:
+			send "No."
+
+== expression texts repeated number time = Repeated text
+-- A line across the chat.
+command /helpline:
+	trigger:
+		send "&8%"-" repeated 30 times%"
+		send "&eAsk an operator with /report."
+		send "&8%"-" repeated 30 times%"
+-- A bar made of letters.
+command /bar:
+	trigger:
+		set {_n} to rounded player's health
+		send "&a%"|" repeated {_n} times%&7%"|" repeated 10 - {_n} times%"
+-- Stars for a rating.
+command /stars <integer>:
+	trigger:
+		if arg-1 is between 1 and 5:
+			broadcast "%player% gives &e%"★" repeated arg-1 times%"
+
+== expression texts with texts replaced with text = Text with parts replaced
+-- Puts a name into a prepared text.
+on load:
+	set {welcome text} to "Hello NAME, nice to see you!"
+
+on join:
+	send {welcome text} with "NAME" replaced by "%player%" to player
+-- No spaces in names of files.
+command /journal <text>:
+	trigger:
+		set {_file} to "%player%" with "." replaced by "_"
+		log arg-1 to file {_file}
+-- Speaks like a snake.
+command /snake <text>:
+	trigger:
+		broadcast "&2%player%: %arg-1 with "s" replaced by "sss"%"
+
+== expression index of text in text = Where a text stands in another
+-- Cuts off everything after a sign.
+command /email <text>:
+	trigger:
+		set {_at} to index of "@" in arg-1
+		if {_at} is not set:
+			send "&cThere is no @ in it."
+			stop
+		send "Your name there: %part of arg-1 from 1 to {_at} - 1%"
+-- Where is the first space?
+command /firstspace <text>:
+	trigger:
+		send "The first word has %(index of " " in arg-1) - 1% letters."
+
+== expression nl = New line
+-- One message with two lines.
+on first join:
+	send "&aWelcome to our town!%nl%&7Type /rules before you start." to player
+-- Works in the message of a kick, too.
+command /kickme:
+	trigger:
+		kick player due to "&eYou wanted it.%nl%%nl%&7Come back soon!"
+-- A sign in the air with three lines.
+command /info-sign:
+	permission: my.build
+	trigger:
+		create hologram "&6Welcome%nl%&fShop: left%nl%&fArena: right" at location 1 above player
+
+== expression trimmed texts = Trimmed
+-- Removes the spaces that people leave at the end.
+command /remember <text>:
+	trigger:
+		set {memo::%player%} to trimmed arg-1
+		send "I will remember ""%{memo::%player%}%""."
+-- Cleans each part of a list.
+command /tags <text>:
+	trigger:
+		loop arg-1 split at ",":
+			add trimmed loop-value to {_tags::*}
+		send "Tags: %{_tags::*}%"
+-- Was there only a space?
+command /motto <text>:
+	trigger:
+		if trimmed arg-1 is empty:
+			send "&cWrite something."
+		else:
+			set {motto::%player%} to trimmed arg-1
+
+== expression reversed text text = Text backwards
+-- Speaks backwards.
+command /backwards <text>:
+	trigger:
+		broadcast "%player%: %reversed text arg-1%"
+-- Is it a palindrome, such as "level"?
+command /palindrome <text>:
+	trigger:
+		if reversed text arg-1 is arg-1:
+			send "&aYes, it is the same from both sides."
+		else:
+			send "&7No."
+
+== expression random character from text to text = Random letter
+-- A new password.
+command /newpassword:
+	trigger:
+		loop 8 times:
+			set {_pw} to "%{_pw} ? ""%%random character from "a" to "z"%"
+		send "How about: %{_pw}%"
+-- A game: which word begins with this letter?
+command /letter:
+	trigger:
+		broadcast "&eFind an animal with %random letter from "A" to "Z"%!"
+-- A name for a robot: a letter and a number.
+on spawn of iron golem:
+	set display name of event-entity to "&7%random character from "A" to "Z"%-%random integer between 1 and 99%"
+
+== expression random uuid = Random unique id
+-- A number for a bill that is never there twice.
+command /bill <player> <number>:
+	trigger:
+		set {_id} to random uuid
+		set {bills::%{_id}%} to "%arg-1% owes %arg-2% coins to %player%"
+		send "&aBill %{_id}% was written."
+-- Marks a sword, so that a copy can be found.
+command /marksword:
+	permission: my.mark
+	trigger:
+		set lore of player's tool to "&8%random uuid%"
+
+== expression texts parsed as number = Text as something else
+-- Reads a number out of the chat.
+on chat:
+	if {-guess} is set:
+		set {_n} to message parsed as number
+		if {_n} is {-guess}:
+			broadcast "&a%player% has guessed it: %{_n}%!"
+			delete {-guess}
+
+command /guess:
+	permission: my.game
+	trigger:
+		set {-guess} to random integer between 1 and 20
+		broadcast "&eWhich number from 1 to 20 do I think of?"
+-- Reads an item, and says if there is no such thing.
+command /isitem <text>:
+	trigger:
+		set {_item} to arg-1 parsed as item
+		if {_item} is set:
+			give {_item} to player
+		else:
+			send "&cThere is no item called %arg-1%."
+-- A time out of a text.
+command /in <text>:
+	trigger:
+		set {_time} to arg-1 parsed as timespan
+		if {_time} is not set:
+			send "&cWrite it like ""5 minutes""."
+		else:
+			wait {_time}
+			send "&e%{_time}% are over!"
+
+== expression color code of colors = Code of a colour
+-- Everybody picks a colour for the chat.
+command /mycolor <color>:
+	trigger:
+		set {color::%player%} to arg-1
+		send "%color code of arg-1%This is your colour now."
+
+on chat:
+	if {color::%player%} is set:
+		set chat format to "&7%player%: %color code of {color::%player%}%%message%"
+-- A line in all colours.
+command /rainbow:
+	trigger:
+		loop red color, yellow color, green color and blue color:
+			set {_line} to "%{_line} ? ""%%color code of loop-value%***"
+		send {_line}
+-- Names in the colour of the team.
+on join:
+	if {color::%player%} is set:
+		set tab list name of player to "%color code of {color::%player%}%%player%"
+
+== expression color color = Colour by name
+-- One colour for everything, set at one place.
+on load:
+	set {-main color} to orange color
+
+on level up:
+	draw 20 of {-main color} dust above player
+-- Two teams.
+command /teamfirework <text>:
+	trigger:
+		set {_c} to blue color
+		if arg-1 is "red":
+			set {_c} to red color
+		launch firework coloured {_c} above player
+-- Dust in the colour of the weather.
+every 1 second:
+	set {_c} to yellow color
+	if it is raining:
+		set {_c} to blue color
+	draw 3 of {_c} dust above {weather stone}
+
+== function round = round()
+-- Two decimals are enough for money.
+command /share <number> <integer>:
+	trigger:
+		send "Everybody pays %round(arg-1 / arg-2, 2)% coins."
+-- Without a second number it gives a whole number.
+command /blockpos:
+	trigger:
+		send "%round(player's x-coordinate)%, %round(player's z-coordinate)%"
+-- Hearts with one decimal.
+on damage of player:
+	wait 1 tick
+	send action bar "&c%round(victim's health, 1)% hearts left" to victim
+
+== function floor = floor()
+-- How many full stacks?
+command /stacks <integer>:
+	trigger:
+		send "%floor(arg-1 / 64)% stacks and %mod(arg-1, 64)% more"
+-- Every ten levels a new rank.
+on level up:
+	set {_rank} to floor(new level / 10)
+	set prefix of player to "&7[Rank %{_rank}%] "
+-- Turns seconds into minutes and seconds.
+command /minutes <integer>:
+	trigger:
+		send "%floor(arg-1 / 60)% min %mod(arg-1, 60)% s"
+
+== function ceil = ceil()
+-- Always enough boxes: 28 things need 2 boxes with 27 places.
+command /boxes <integer>:
+	trigger:
+		send "You need %ceil(arg-1 / 27)% boxes."
+-- How many pages has a list?
+command /pages:
+	trigger:
+		send "Pages: %ceil(size of {events::*} / 10)%"
+-- Whole coins only, in favour of the shop.
+command /pay-part <number>:
+	trigger:
+		set {_price} to ceil(arg-1 * 0.75)
+		send "With the discount you pay %{_price}% coins."
+
+== function ceiling = ceiling()
+-- The next full hour costs, even if you stay for ten minutes.
+command /parking <integer>:
+	trigger:
+		send "%arg-1% minutes cost %ceiling(arg-1 / 60) * 2% coins."
+-- Rounds up to the next ten.
+command /nextten <number>:
+	trigger:
+		send "%ceiling(arg-1 / 10) * 10%"
+
+== function abs = abs()
+-- How far apart are two numbers, whichever is bigger?
+command /apart <number> <number>:
+	trigger:
+		send "The distance is %abs(arg-1 - arg-2)%."
+-- Too far from the middle, in any direction.
+on player move:
+	if abs(player's x-coordinate) > 5000:
+		send action bar "&cYou are far out." to player
+-- Who is closer to the secret number?
+command /closer <integer> <integer>:
+	trigger:
+		set {_secret} to random integer between 1 and 100
+		if abs(arg-1 - {_secret}) < abs(arg-2 - {_secret}):
+			send "The first one! It was %{_secret}%."
+		else:
+			send "The second one! It was %{_secret}%."
+
+== function sqrt = sqrt()
+-- The side of a square field.
+command /field <number>:
+	trigger:
+		send "A field of %arg-1% blocks is %round(sqrt(arg-1), 1)% blocks long and wide."
+-- Slower and slower: levels that need more and more kills.
+on death of zombie:
+	if attacker is a player:
+		add 1 to {zombies::%attacker%}
+		send action bar "&aHunter level %floor(sqrt({zombies::%attacker%}))%" to attacker
+-- Distance on the map, without the height.
+command /mapdistance:
+	trigger:
+		set {_v} to vector from player to spawn
+		send "%round(sqrt(x of {_v} ^ 2 + z of {_v} ^ 2))% blocks"
+
+== function exp = exp()
+-- Something that gets weaker with the distance.
+command /signal <player>:
+	trigger:
+		set {_part} to exp(0 - (distance between player and arg-1) / 50)
+		send "Signal: %round({_part} * 100)%%%"
+-- The number e.
+command /euler:
+	trigger:
+		send "e is about %round(exp(1), 5)%."
+
+== function ln = ln()
+-- How many years until your coins have doubled?
+command /double-in <number>:
+	trigger:
+		send "With %arg-1% percent it takes %round(ln(2) / ln(1 + arg-1 / 100), 1)% years."
+-- `ln` turns `exp` around.
+command /inverse <number>:
+	trigger:
+		send "%ln(exp(arg-1))%"
+
+== function sin = sin()
+-- A wave made of blocks.
+command /wave-wall:
+	permission: my.build
+	trigger:
+		loop integers from 0 to 36:
+			set {_y} to round(sin(loop-value * 20) * 3)
+			set block at player's location ~ vector(loop-value, {_y} + 5, 0) to light blue wool
+-- A hologram that goes up and down.
+command /bobbing:
+	trigger:
+		create hologram "&bHello!" above player
+		set {_h} to last spawned entity
+		set {_start} to location of {_h}
+		loop 72 times:
+			teleport {_h} to {_start} ~ vector(0, sin(loop-number * 15) / 2, 0)
+			wait 2 ticks
+		delete {_h}
+-- A colour that comes and goes.
+every 2 ticks:
+	add 5 to {-pulse}
+	set {_red} to 128 + 127 * sin({-pulse})
+	draw 1 of rgb({_red}, 0, 0) dust above {beacon}
+
+== function cos = cos()
+-- A circle of torches.
+command /torch-circle:
+	permission: my.build
+	trigger:
+		loop integers from 0 to 11:
+			set {_x} to cos(loop-value * 30) * 5
+			set {_z} to sin(loop-value * 30) * 5
+			set block at player's location ~ vector({_x}, 0, {_z}) to torch
+-- The value for a half turn is -1.
+command /halfturn:
+	trigger:
+		send "%cos(180)%"
+-- Mobs in a circle around you.
+command /sheepcircle:
+	permission: my.fun
+	trigger:
+		loop integers from 0 to 7:
+			set {_x} to cos(loop-value * 45) * 4
+			set {_z} to sin(loop-value * 45) * 4
+			spawn a sheep at player's location ~ vector({_x}, 1, {_z})
+
+== function tan = tan()
+-- How high is a tower that you see under an angle?
+command /tower-height <number>:
+	trigger:
+		set {_angle} to 0 - player's pitch
+		send "At %arg-1% blocks distance it is %round(tan({_angle}) * arg-1 + 1.6)% blocks high."
+-- A slope of 45 degrees goes up one block for each block.
+command /slope:
+	trigger:
+		send "%round(tan(45), 2)%"
+
+== function asin = asin()
+-- How steep is the way between two heights?
+command /steepness <player>:
+	trigger:
+		set {_up} to arg-1's y-coordinate - player's y-coordinate
+		set {_way} to distance between player and arg-1
+		send "%round(asin({_up} / {_way}))% degrees"
+-- The sine of 30 degrees is a half, so this gives 30.
+command /thirty:
+	trigger:
+		send "%round(asin(0.5))%"
+
+== function acos = acos()
+-- The angle between two directions, by hand.
+command /byhand:
+	trigger:
+		set {_a} to look direction of player
+		set {_b} to vector(0, 0, 1)
+		send "%round(acos({_a} dot {_b}))% degrees away from south"
+-- The cosine of 60 degrees is a half.
+command /sixty:
+	trigger:
+		send "%round(acos(0.5))%"
+
+== function atan = atan()
+-- The angle of a ramp.
+command /ramp <number> <number>:
+	trigger:
+		send "%arg-1% blocks up on %arg-2% blocks: %round(atan(arg-1 / arg-2))% degrees"
+-- One up, one along: 45 degrees.
+command /fortyfive:
+	trigger:
+		send "%atan(1)%"
+
+== function atan2 = atan2()
+-- In which direction is the spawn?
+command /spawn-direction:
+	trigger:
+		set {_v} to vector from player to spawn of world "world"
+		set {_yaw} to atan2(0 - x of {_v}, z of {_v})
+		send "Turn to yaw %round({_yaw})%."
+-- Knows all four quarters, unlike atan.
+command /quarters:
+	trigger:
+		send "%atan2(1, 1)%, %atan2(1, -1)%, %atan2(-1, -1)% and %atan2(-1, 1)%"
+
+== function log = log()
+-- How many digits has a number?
+command /digits <integer>:
+	trigger:
+		send "%arg-1% has %floor(log(arg-1)) + 1% digits."
+-- With another base: how often can you cut it in half?
+command /halves <number>:
+	trigger:
+		send "%round(log(arg-1, 2), 1)% times"
+
+== function mod = mod()
+-- Even or odd?
+command /even <integer>:
+	trigger:
+		if mod(arg-1, 2) is 0:
+			send "Even."
+		else:
+			send "Odd."
+-- Goes round in a circle: 1, 2, 3, 1, 2, 3 ...
+every 1 minute:
+	set {-turn} to mod({-turn} ? 0, 3) + 1
+	broadcast "&eTeam %{-turn}% has the next turn."
+-- A chessboard on the floor.
+command /chessboard:
+	permission: my.build
+	trigger:
+		loop integers from 0 to 7:
+			set {_x} to loop-value
+			loop integers from 0 to 7:
+				set {_block} to white concrete
+				if mod({_x} + loop-value-2, 2) is 0:
+					set {_block} to black concrete
+				set block at player's location ~ vector({_x} + 2, -1, loop-value-2) to {_block}
+
+== function max = max()
+-- Never below zero.
+on death of player:
+	set {coins::%victim%} to max(0, {coins::%victim%} - 10)
+-- The best of three throws.
+command /bestof:
+	trigger:
+		set {_a::*} to 3 random integers between 1 and 6
+		send "You have %{_a::*}%, the best is %max({_a::*})%."
+-- The bigger one of two prices.
+command /auction <number>:
+	trigger:
+		set {bid} to max({bid} ? 0, arg-1)
+		broadcast "&6The highest bid is %{bid}% coins."
+
+== function min = min()
+-- Never more than ten hearts, however much you eat.
+on consume of cake:
+	set player's health to min(player's max health, player's health + 3)
+-- A discount of at most 50 percent.
+command /discount:
+	trigger:
+		set {_percent} to min(50, player's level)
+		send "&aYou pay %{_percent}% percent less."
+-- Speed grows with the level, up to a limit.
+on level change:
+	wait 1 tick
+	set player's walk speed to min(0.4, 0.2 + player's level * 0.005)
+
+== function sum = sum()
+-- All coins of all players.
+command /all-money:
+	trigger:
+		send "&6There are %sum({money::*})% coins on this server."
+-- The points of three rounds.
+command /result <number> <number> <number>:
+	trigger:
+		send "Together: %sum(arg-1, arg-2, arg-3)%"
+-- Counts votes.
+command /votes:
+	trigger:
+		send "%sum({votes::*}) ? 0% votes so far"
+
+== function product = product()
+-- How many blocks has a box?
+command /volume <number> <number> <number>:
+	trigger:
+		send "%product(arg-1, arg-2, arg-3)% blocks"
+-- All bonuses together.
+on load:
+	set {-bonus::*} to 1.5, 2 and 1.1
+
+command /bonus:
+	trigger:
+		send "Today you get %round(product({-bonus::*}), 2)% times as much."
+
+== function average = average()
+-- Stars for the server.
+command /rate <integer>:
+	trigger:
+		if arg-1 is between 1 and 5:
+			set {ratings::%player%} to arg-1
+			send "&aThank you. The average is %round(average({ratings::*}), 1)% stars."
+		else:
+			send "&cFrom 1 to 5 stars."
+-- How good are the connections?
+command /average-ping:
+	trigger:
+		loop all players:
+			add loop-player's ping to {_all::*}
+		send "%round(average({_all::*}))% ms"
+-- What is the usual level here?
+command /average-level:
+	trigger:
+		loop all players:
+			set {_levels::%loop-player%} to loop-player's level
+		send "On average level %floor(average({_levels::*}))%"
+
+== function median = median()
+-- The one in the middle: a single rich player doesn't change it.
+command /typical-money:
+	trigger:
+		send "Half of us have more than %median({money::*})% coins."
+-- Compares it with the average.
+command /compare-numbers <numbers>:
+	trigger:
+		send "Average %average(arg-1)%, median %median(arg-1)%"
+
+== function clamp = clamp()
+-- Whatever people type, it stays between 1 and 64.
+command /cookies-for-me <integer>:
+	trigger:
+		set {_n} to clamp(arg-1, 1, 64)
+		give player {_n} of cookie
+-- Health never goes over the top.
+command /drink:
+	trigger:
+		set player's health to clamp(player's health + random integer between -2 and 4, 1, 10)
+-- Volume between silent and loud.
+command /ring-bell <number>:
+	trigger:
+		play sound "block.bell.use" with volume clamp(arg-1, 0.1, 2) to player
+
+== function factorial = factorial()
+-- In how many ways can players stand in a line?
+command /lineup:
+	trigger:
+		send "%player count% players can line up in %factorial(player count)% ways."
+-- The first few.
+command /factorials:
+	trigger:
+		loop integers from 1 to 6:
+			send "%loop-value%! = %factorial(loop-value)%"
+
+== function isnan = isNaN()
+-- Catches calculations that make no sense.
+command /divide <number> <number>:
+	trigger:
+		set {_r} to arg-1 / arg-2
+		if isNaN({_r}) is true:
+			send "&cThat can't be calculated."
+		else:
+			send "= %{_r}%"
+-- A root of a negative number is no number.
+command /root <number>:
+	trigger:
+		if isNaN(sqrt(arg-1)) is true:
+			send "&cOnly for numbers from 0 on."
+		else:
+			send "%sqrt(arg-1)%"
+
+== function vector = vector()
+-- Pushes the player sideways and up.
+on walking on red wool:
+	set player's velocity to vector(0.5, 0.8, 0)
+-- A place next to another one.
+command /lamp:
+	permission: my.build
+	trigger:
+		set block at player's location ~ vector(0, 4, 0) to sea lantern
+-- A wind that blows only sideways.
+command /wind <number> <number>:
+	permission: my.weather
+	trigger:
+		loop all players:
+			push loop-player along vector(arg-1, 0, arg-2)
+
+== function location = location()
+-- A fixed place in another world.
+command /fortress:
+	permission: my.tp
+	trigger:
+		teleport player to location(120, 64, -200, world "world_nether")
+-- With the direction in which people look when they arrive.
+on first join:
+	teleport player to location(0.5, 70, 0.5, world "world", 90, 0)
+-- Four corners from numbers.
+command /set-arena:
+	permission: my.arena
+	trigger:
+		set {arena::1} to location(100, 60, 100)
+		set {arena::2} to location(150, 90, 150)
+		send "&aThe arena is ready."
+
+== function world = world()
+-- The name comes from the player.
+command /gotoworld <text>:
+	permission: my.worlds
+	trigger:
+		if world(arg-1) is set:
+			teleport player to spawn of world(arg-1)
+		else:
+			send "&cThere is no world called %arg-1%."
+-- Is it dark there?
+command /nether-players:
+	trigger:
+		send "%size of all players in world("world_nether")% players are in the Nether."
+-- Its spawn from a name.
+command /spawn-of <text>:
+	trigger:
+		send "%spawn of world(arg-1) ? "There is no such world."%"
+
+== function date = date()
+-- The day on which something begins.
+on load:
+	set {-opening} to date(2030, 6, 1, 18, 0)
+
+command /opening:
+	trigger:
+		send "We open in %time until {-opening}%."
+-- A door that opens at a date.
+on right click on iron door:
+	if now < date(2030, 12, 25):
+		cancel event
+		send "&cNot before Christmas!" to player
+-- How many days are left this year?
+command /yearend:
+	trigger:
+		send "%rounded down days of time until date(2030, 12, 31)% days until the end of 2030"
+
+== function rgb = rgb()
+-- Any mix of red, green and blue.
+command /purple:
+	trigger:
+		draw 30 of rgb(160, 32, 240) dust at player
+-- Goes from red to green, like the health of the player.
+every 1 second:
+	loop all players:
+		set {_part} to loop-player's health / loop-player's max health
+		draw 2 of rgb(255 * (1 - {_part}), 255 * {_part}, 0) dust above loop-player
+-- Fireworks in a colour that has no name.
+command /peachwork:
+	trigger:
+		launch firework coloured rgb(255, 180, 130) above player
+
+== function calcexperience = calcExperience()
+-- How much is still missing?
+command /tolevel <integer>:
+	trigger:
+		set {_missing} to calcExperience(arg-1) - player's total experience
+		if {_missing} > 0:
+			send "&aStill %{_missing}% points to level %arg-1%."
+		else:
+			send "&aYou have that level already."
+-- A bottle with 30 levels in it.
+command /thirty-levels:
+	permission: my.xp
+	trigger:
+		add calcExperience(30) to player's experience
+
+== function player = player()
+-- Someone whose name is in a text.
+command /poke <text>:
+	trigger:
+		set {_p} to player(arg-1)
+		if {_p} is set:
+			send "&d%player% pokes you." to {_p}
+		else:
+			send "&c%arg-1% isn't online."
+-- A bodyguard with a fixed name.
+on damage of player:
+	if victim is player("Alice"):
+		send "&cAlice is in trouble!" to player("Bob")
+-- Finds out if somebody is here.
+command /ishere <text>:
+	trigger:
+		if player(arg-1) is online:
+			send "&aYes, in %world of player(arg-1)%."
+		else:
+			send "&7No."
+
+== function offlineplayer = offlineplayer()
+-- Also works for people who aren't online.
+command /money-of <text>:
+	trigger:
+		send "%arg-1% has %{money::%offlineplayer(arg-1)%} ? 0% coins."
+-- Two owners who can do everything.
+on load:
+	set {-owners::*} to offlineplayer("Alice") and offlineplayer("Bob")
+
+command /amiowner:
+	trigger:
+		if {-owners::*} contains player:
+			send "&aYes, you are."
+		else:
+			send "&7No."
+
+== function concat = concat()
+-- Puts texts and numbers together.
+command /plate:
+	trigger:
+		set {_plate} to concat(first 2 characters of player's name, "-", random integer between 100 and 999)
+		give player paper named "&f%{_plate}%"
+-- The same with a list.
+command /code:
+	trigger:
+		set {_c::*} to 4 random integers between 0 and 9
+		send "Your code is %concat({_c::*})%."
+
+== function formatnumber = formatNumber()
+-- Big numbers that people can read.
+command /rich:
+	trigger:
+		send "&6You have %formatNumber({money::%player%} ? 0)% coins."
+-- With two decimals, as in a shop.
+command /pricetag <number>:
+	trigger:
+		set name of player's tool to "&a%formatNumber(arg-1, 2)%$"
+-- The bank on the side board.
+every 10 seconds:
+	loop all players:
+		set score "&6Bank" in scoreboard of loop-player to {bank::%loop-player%} ? 0
+		send action bar "&6Bank: %formatNumber({bank::%loop-player%} ? 0)%" to loop-player
