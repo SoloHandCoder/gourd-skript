@@ -439,6 +439,14 @@ impl Command {
     }
 }
 
+/// Lets a player use the command again at once.
+pub fn cancel_cooldown(command: &str, p: gourd_plugin::Player) {
+    let key = value::entity_uuid(p.into());
+    for c in scripts().iter().flat_map(|s| s.commands.iter()).filter(|c| c.name == command) {
+        c.used.borrow_mut().remove(&key);
+    }
+}
+
 /// `key: value` lines and sections of a command.
 fn entry(n: &Node) -> (String, Option<&str>) {
     if n.section {
@@ -533,8 +541,8 @@ impl Loading {
     pub fn finish(mut self) -> Rc<Script> {
         self.script.problems.sort_by_key(|p| p.line);
         // the same mistake can be found twice
+        self.script.problems.sort_by_key(|p| p.line);
         self.script.problems.dedup();
-        let _ = &self.options;
         let s = Rc::new(self.script);
         FUNCTIONS.with_borrow_mut(|all| {
             for f in &s.functions {
@@ -651,11 +659,12 @@ fn structure(n: &Node, p: &mut Parser, script: &mut Script) {
     if n.children.is_empty() {
         p.warn("nothing is below this line");
     }
-    let Some((def, call)) = p.event_line(&n.text) else { return };
-    p.event = Some(def);
-    let what = if low.starts_with("on ") || def.source == Source::Every || def.source == Source::At { n.text.clone() } else { format!("on {}", n.text) };
-    let code = code(p, &n.children, script, &what);
-    script.triggers.push(Rc::new(Trigger { def, call, code }));
+    for (def, call) in p.event_line(&n.text) {
+        p.event = Some(def);
+        let what = if low.starts_with("on ") || def.source == Source::Every || def.source == Source::At { n.text.clone() } else { format!("on {}", n.text) };
+        let code = code(p, &n.children, script, &what);
+        script.triggers.push(Rc::new(Trigger { def, call, code }));
+    }
 }
 
 fn variables(n: &Node, p: &mut Parser, script: &mut Script) {

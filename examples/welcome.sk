@@ -1,0 +1,31 @@
+# Greets everyone, and counts who has been here.
+
+options:
+	server: &6My Server
+
+on first join:
+	add 1 to {players::total}
+	set join message to "&e%player% is here for the first time! They are player number %{players::total}%."
+	give player a stone sword and 5 bread
+	send title "&6Welcome!" with subtitle "&7Have fun on {@server}" to player for 4 seconds
+
+on join:
+	player has played before
+	set join message to "&7[&a+&7] %player%"
+	send "&7Welcome back, &f%player%&7. There are &f%number of all players%&7 players online." to player
+	play sound "entity.player.levelup" to player
+
+on quit:
+	set quit message to "&7[&c-&7] %player%"
+	set {last seen::%uuid of player%} to now
+
+command /seen <offline player>:
+	description: Shows when someone was here last
+	usage: /seen <name>
+	trigger:
+		if arg-1 is online:
+			send "&a%arg-1% is online right now." to sender
+		else if {last seen::%uuid of arg-1%} is set:
+			send "&7%arg-1% was here %time since {last seen::%uuid of arg-1%}% ago." to sender
+		else:
+			send "&cI don't know when %arg-1% was here." to sender

@@ -1,0 +1,49 @@
+# /arena starts three waves of monsters around you, with a boss bar and a reward.
+
+command /arena [<number=3>]:
+	executable by: players
+	permission: arena.start
+	trigger:
+		if {-arena} is set:
+			send "&cThere is already a fight."
+			stop
+		set {-arena} to player
+		set {_waves} to arg-1
+		create red boss bar titled "&cThe arena" for player
+		set {_bar} to last created boss bar
+		loop {_waves} times:
+			set {_wave} to loop-number
+			set title of {_bar} to "&cWave %{_wave}% of %{_waves}%"
+			clear {-monsters::*}
+			loop {_wave} * 2 times:
+				set {_at} to location of player ~ vector(random number between -6 and 6, 1, random number between -6 and 6)
+				spawn a zombie at {_at}:
+					set max health of event-entity to 10
+					set health of event-entity to 10
+					set display name of event-entity to "&2Wave %{_wave}%"
+				add last spawned entity to {-monsters::*}
+			while size of {-monsters::*} > 0:
+				set {_left} to 0
+				loop {-monsters::*}:
+					if loop-value is alive:
+						add 1 to {_left}
+					else:
+						delete {-monsters::%loop-index%}
+				set progress of {_bar} to {_left} * 100 / ({_wave} * 2)
+				player is online
+				wait 10 ticks
+			send title "&aWave %{_wave}% done" to player for 2 seconds
+			wait 3 seconds
+		delete boss bar {_bar}
+		delete {-arena}
+		give player 3 golden apples
+		add 50 to player's experience
+		launch creeper shaped firework coloured lime and yellow at player
+		broadcast "&6%player% has won against %{_waves}% waves!"
+
+on death of player:
+	if victim is {-arena}:
+		kill {-monsters::*}
+		set death message to "&c%victim% has lost in the arena."
+		wait a tick
+		delete {-arena}

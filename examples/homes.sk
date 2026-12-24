@@ -1,0 +1,52 @@
+# Every player can save up to three places: /sethome, /home, /delhome and /homes.
+
+options:
+	most: 3
+
+command /sethome [<text="home">]:
+	executable by: players
+	trigger:
+		if {homes::%uuid of player%::%arg-1%} is not set:
+			if size of {homes::%uuid of player%::*} >= {@most}:
+				send "&cYou already have {@most} homes. Delete one with /delhome <name>."
+				stop
+		set {homes::%uuid of player%::%arg-1%} to location of player
+		send "&aHome &f%arg-1%&a saved."
+
+command /home [<text="home">]:
+	executable by: players
+	cooldown: 5 seconds
+	cooldown message: &cWait %remaining time% before you go home again.
+	cooldown bypass: homes.nowait
+	trigger:
+		if {homes::%uuid of player%::%arg-1%} is not set:
+			send "&cYou have no home called &f%arg-1%&c. Your homes: &f%indices of {homes::%uuid of player%::*} ? "none"%"
+			cancel the cooldown
+			stop
+		set {_before} to location of player
+		send "&7Stand still for 3 seconds..."
+		wait 3 seconds
+		if distance between player and {_before} > 1:
+			send "&cYou moved."
+			stop
+		teleport player to {homes::%uuid of player%::%arg-1%}
+		play sound "entity.enderman.teleport" at player
+		send "&aWelcome home."
+
+command /delhome <text>:
+	executable by: players
+	trigger:
+		if {homes::%uuid of player%::%arg-1%} is set:
+			delete {homes::%uuid of player%::%arg-1%}
+			send "&aHome &f%arg-1%&a deleted."
+		else:
+			send "&cYou have no home called &f%arg-1%&c."
+
+command /homes:
+	executable by: players
+	trigger:
+		if {homes::%uuid of player%::*} is not set:
+			send "&7You have no homes yet. Use /sethome."
+			stop
+		loop {homes::%uuid of player%::*}:
+			send "&7- &f%loop-index%&7: %loop-value%"

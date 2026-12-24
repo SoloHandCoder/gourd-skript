@@ -1,0 +1,24 @@
+# /wand gives a stick that throws fire balls, strikes lightning and heals.
+
+command /wand:
+	permission: magic.wand
+	executable by: players
+	trigger:
+		give player blaze rod of unbreaking 1 named "&dMagic wand" with lore "&7Right click: fire ball" and "&7Sneak and right click: lightning" and "&7Left click: heal"
+
+on click with blaze rod:
+	name of player's tool is "&dMagic wand"
+	cancel event
+	if difference between {-wand::%uuid of player%} and now < 1 second:
+		send action bar "&7The wand needs a rest" to player
+		stop
+	set {-wand::%uuid of player%} to now
+	if click type is left mouse button:
+		heal player by 3 hearts
+		play 10 heart at location 2 meters above player
+	else if player is sneaking:
+		strike lightning at player's target block
+	else:
+		shoot a small fireball from player at speed 2
+		play sound "entity.blaze.shoot" at player
+	damage player's tool by 1

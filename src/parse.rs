@@ -1387,7 +1387,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Finds the event of a line such as `on break of stone`.
-    pub fn event_line(&mut self, s: &str) -> Option<(&'static EventDef, Call)> {
+    pub fn event_line(&mut self, s: &str) -> Vec<(&'static EventDef, Call)> {
         let mut s = s.trim();
         if s.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("on ")) {
             s = s[3..].trim();
@@ -1395,15 +1395,28 @@ impl<'a> Parser<'a> {
         if let Some((at, _)) = outside(s, &[" with priority "]).first() {
             s = &s[..*at];
         }
-        let input = Input::new(s.into());
-        for (row, pattern) in self.table.find_events(&s.to_lowercase()) {
-            let def = &self.table.events[row];
-            if let Some(call) = self.row(&def.row, pattern, &input) {
-                return Some((def, call));
-            }
+        if let Some(e) = self.one_event(s) {
+            return vec![e];
+        }
+        // `on break or place`
+        let mut start = 0;
+        let mut all = vec![];
+        for (at, len) in outside(s, &[" or "]).into_iter().map(|(at, w)| (at, w.len())).chain([(s.len(), 0)]) {
+            all.push(self.one_event(s[start..at].trim().trim_start_matches("on ")));
+            start = at + len;
+        }
+        if let Some(all) = all.into_iter().collect::<Option<Vec<_>>>() {
+            return all;
         }
         self.not_understood("event", s);
-        None
+        vec![]
+    }
+    fn one_event(&mut self, s: &str) -> Option<(&'static EventDef, Call)> {
+        let input = Input::new(s.into());
+        self.table.find_events(&s.to_lowercase()).into_iter().find_map(|(row, pattern)| {
+            let def = &self.table.events[row];
+            Some((def, self.row(&def.row, pattern, &input)?))
+        })
     }
 
     // ---- hints ----

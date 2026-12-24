@@ -1,0 +1,59 @@
+# For admins: /mute, /unmute, /warn, /freeze and a chat without bad words and spam.
+
+on load:
+	set {-bad words::*} to "darn" and "heck"
+
+command /mute <offline player> <timespan> [<text="no reason">]:
+	permission: moderation.mute
+	usage: /mute <player> <time, such as "5 minutes"> [reason]
+	trigger:
+		set {muted::%uuid of arg-1%} to arg-2 from now
+		broadcast "&c%arg-1% can't write for %arg-2%: %arg-3%"
+
+command /unmute <offline player>:
+	permission: moderation.mute
+	trigger:
+		delete {muted::%uuid of arg-1%}
+		send "&a%arg-1% can write again." to sender
+
+command /warn <player> <text>:
+	permission: moderation.warn
+	trigger:
+		add arg-2 to {warnings::%uuid of arg-1%::*}
+		set {_n} to size of {warnings::%uuid of arg-1%::*}
+		send title "&cWarning %{_n}%" with subtitle "&f%arg-2%" to arg-1
+		log "%sender% warned %arg-1%: %arg-2%" to file "warnings"
+		if {_n} >= 3:
+			delete {warnings::%uuid of arg-1%::*}
+			kick arg-1 due to "&cYou got 3 warnings.%nl%&7The last one: %arg-2%"
+		else:
+			send "&7%arg-1% has %{_n}% of 3 warnings." to sender
+
+command /freeze <player>:
+	permission: moderation.freeze
+	trigger:
+		if {-frozen::%uuid of arg-1%} is set:
+			delete {-frozen::%uuid of arg-1%}
+			send "&a%arg-1% can move again." to sender and arg-1
+		else:
+			set {-frozen::%uuid of arg-1%} to true
+			send "&c%arg-1% is frozen." to sender and arg-1
+
+on any move:
+	{-frozen::%uuid of player%} is set
+	cancel event
+
+on chat:
+	if {muted::%uuid of player%} > now:
+		cancel event
+		send "&cYou can't write for another %difference between now and {muted::%uuid of player%}%." to player
+		stop
+	if message is {-last message::%uuid of player%}:
+		player doesn't have permission "moderation.spam"
+		cancel event
+		send "&cPlease don't repeat yourself." to player
+		stop
+	set {-last message::%uuid of player%} to message
+	loop {-bad words::*}:
+		replace all loop-value in message with "****"
+	set chat format to "&7%player%&8: &f%message%"

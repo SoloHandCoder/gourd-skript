@@ -92,6 +92,9 @@ pub fn player_name(p: Player) -> Rc<str> {
 }
 /// Someone who was here before, by name.
 pub fn known_player(name: &str) -> Option<Player> {
+    if name.len() >= 32 {
+        return player_from_uuid(name);
+    }
     PLAYER_NAMES.with_borrow(|n| n.iter().find(|n| n.1.eq_ignore_ascii_case(name)).map(|n| *n.0))
 }
 /// The unique id with dashes.

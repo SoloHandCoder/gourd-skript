@@ -1,0 +1,39 @@
+# A shop in a chest menu: /shop. It uses the money of economy.sk.
+
+on load:
+	delete {-shop::*}
+	set {-shop::10::item} to 16 oak planks
+	set {-shop::10::price} to 10
+	set {-shop::12::item} to 8 cooked beef
+	set {-shop::12::price} to 15
+	set {-shop::14::item} to iron pickaxe of efficiency 2 named "&bGood pickaxe"
+	set {-shop::14::price} to 60
+	set {-shop::16::item} to diamond
+	set {-shop::16::price} to 100
+
+command /shop:
+	description: Opens the shop
+	executable by: players
+	trigger:
+		set {_menu} to chest inventory with 3 rows named "&8Shop"
+		loop integers from 0 to 26:
+			set slot loop-value of {_menu} to gray stained glass pane named "&r"
+		loop {-shop::*}:
+			set {_price} to {-shop::%loop-index%::price}
+			set slot (loop-index parsed as number) of {_menu} to {-shop::%loop-index%::item} with lore "&7Price: &a$%{_price}%" and "&eClick to buy"
+		open {_menu} to player
+
+on inventory click:
+	name of event-inventory is "&8Shop"
+	cancel event
+	set {_n} to index of event-slot
+	{-shop::%{_n}%::item} is set
+	set {_price} to {-shop::%{_n}%::price}
+	if {balance::%uuid of player%} ? 0 < {_price}:
+		send "&cThis costs &a$%{_price}%&c, you have &a$%{balance::%uuid of player%} ? 0%&c." to player
+		play sound "entity.villager.no" to player
+		stop
+	remove {_price} from {balance::%uuid of player%}
+	give {-shop::%{_n}%::item} to player
+	play sound "entity.experience_orb.pickup" to player
+	send "&7You bought &f%{-shop::%{_n}%::item}%&7." to player

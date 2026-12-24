@@ -1,0 +1,23 @@
+# Tells everyone something every five minutes, and what the time of day is.
+
+on load:
+	set {-news::*} to "&6Vote for us!", "&bJoin our Discord: example.com" and "&aNeed help? Use /help"
+
+every 5 minutes:
+	add 1 to {-news number}
+	if {-news number} > size of {-news::*}:
+		set {-news number} to 1
+	broadcast "&8[&eNews&8] %{-news::%{-news number}%}%"
+
+at 6:00:
+	send action bar "&eGood morning!" to all players
+
+at 18:00:
+	send action bar "&9It is getting dark, watch out for monsters." to all players
+
+command /announce <text>:
+	permission: news.announce
+	trigger:
+		broadcast "&8[&cImportant&8] &f%arg-1%"
+		send title "&cImportant" with subtitle "%arg-1%" to all players
+		play sound "block.note_block.pling" to all players

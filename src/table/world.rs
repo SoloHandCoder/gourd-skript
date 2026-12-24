@@ -365,12 +365,13 @@ fn effects(t: &mut Table) {
             }
         },
     );
-    t.effect(&["(launch|spawn|create) [a] firework [[with] colo[u]r[ed] %-colors%] [%-direction% %locations%]", "(launch|spawn|create) [a] [%-colors%] firework [%-direction% %locations%]"], "A firework that explodes at once.", "launch firework coloured red and blue above player", |c| {
+    t.effect(&["(launch|spawn|create) [a] firework [[with] colo[u]r[ed] %-colors%] [%-direction% %locations%]", "(launch|spawn|create) [a] [%-colors%] firework [%-direction% %locations%]", "(launch|spawn|create) [a] (star:star|creeper:creeper|large:(large|big) ball|burst:burst)[(-| )shaped] firework [[with] colo[u]r[ed] %-colors%] [%-direction% %locations%]"], "A firework that explodes at once, as a ball, large ball, star, creeper or burst.", "launch firework coloured red and blue above player", |c| {
         let mut colors: Vec<u32> = c.vals(0).iter().filter_map(|v| if let Value::Color(c) = v { Some(*c) } else { None }).collect();
         if colors.is_empty() {
             colors.push(0xFFAA00);
         }
-        c.places(1, 2).into_iter().for_each(|l| l.world.firework(l.pos, "ball", &colors));
+        let shape = [("star", "star"), ("creeper", "creeper"), ("large", "large_ball"), ("burst", "burst")].into_iter().find(|s| c.tag(s.0)).map_or("ball", |s| s.1);
+        c.places(1, 2).into_iter().for_each(|l| l.world.firework(l.pos, shape, &colors));
     });
     t.effect(
         &[

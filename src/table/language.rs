@@ -26,6 +26,11 @@ pub fn sections(t: &mut Table) {
     t.section(&["do while <.+>"], Section::DoWhile, "Like `while`, but runs at least once.", "do while {_x} < 5:\n    add 1 to {_x}");
     t.section(&["while <.+>"], Section::While, "Repeats as long as something is true. Don't forget a way out, or a `wait`.", "while {_x} < 5:\n    add 1 to {_x}\n    wait 1 second");
 
+    t.effect(&["(cancel|reset) [the] [command] cooldown"], "The player can use the command again at once.", "command /home:\n    cooldown: 1 minute\n    trigger:\n        if {home::%player%} is not set:\n            cancel the cooldown\n            stop\n        teleport player to {home::%player%}", |c| {
+        let (name, p) = (c.ev("label")?.show(), c.ev_player()?);
+        crate::script::cancel_cooldown(&name, p);
+        Some(())
+    });
     t.control(&["continue [this loop|[the] [current] loop]", "continue [the] %*number%(st|nd|rd|th) loop"], "Goes on with the next round of the loop.", "loop 5 times:\n    if loop-number is 3:\n        continue\n    send \"%loop-number%\"", Effect::Continue);
     t.control(
         &["(exit|stop) [a|the|this|current] loop:loop", "(exit|stop) loop:loop", "(exit|stop) %*number% (loop:loop|section|if:conditional)[s]", "(exit|stop) all all:(loop:loop|section|if:conditional)s", "(exit|stop) [a|the|this|current] (section|if:conditional)", "break"],

@@ -183,6 +183,16 @@ pub fn rows(t: &mut Table) {
             store(c, &v, new);
         }
     });
+    t.effect(&["damage %items% by %number%", "(repair|mend) %items% [by %-number%]"], "Uses up a tool, or makes it new again.", "damage player's tool by 5\nrepair player's tool", |c| {
+        let (n, repair) = (c.int(1), c.pattern() == 1);
+        for v in raw(c, 0) {
+            let Some(i) = v.item() else { continue };
+            let old = i.item.used_durability();
+            let new = if repair { n.map_or(0, |n| old.saturating_sub(n)) } else { old.saturating_add(n.unwrap_or(1)) };
+            let new = edit(&i, |i| i.damage(new.max(0)));
+            store(c, &v, new);
+        }
+    });
     t.check(&["%items% {is} enchanted [with %-enchantments%]"], "Does it have enchantments?", "if player's tool is enchanted with sharpness:\n    send \"Ouch\"", |v, c| {
         let have = v.item().map(|i| i.enchantments()).unwrap_or_default();
         let want = c.vals(1);

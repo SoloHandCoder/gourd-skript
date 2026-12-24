@@ -1,0 +1,66 @@
+# Money for everyone: /balance, /pay, /eco and /top.
+
+variables:
+	{balance::%player%} = 100
+
+on join:
+	{balance::%uuid of player%} is not set
+	set {balance::%uuid of player%} to 100
+
+function money(n: number) :: text:
+	return "&a$%{_n}%"
+
+command /balance [<offline player>]:
+	aliases: /bal, /money
+	description: Shows how much money someone has
+	trigger:
+		set {_who} to arg-1 ? player
+		if {_who} is not set:
+			send "&cWhose money? /balance <name>" to sender
+			stop
+		send "&7%{_who}% has %money({balance::%uuid of {_who}%} ? 0)%" to sender
+
+command /pay <player> <number>:
+	description: Gives someone some of your money
+	usage: /pay <player> <amount>
+	executable by: players
+	trigger:
+		if arg-1 is player:
+			send "&cYou can't pay yourself."
+			stop
+		set {_n} to round(arg-2, 2)
+		if {_n} <= 0:
+			send "&cThe amount must be more than 0."
+			stop
+		if {balance::%uuid of player%} < {_n}:
+			send "&cYou only have %money({balance::%uuid of player%})%&c."
+			stop
+		remove {_n} from {balance::%uuid of player%}
+		add {_n} to {balance::%uuid of arg-1%}
+		send "&7You paid %money({_n})% &7to %arg-1%."
+		send "&7You got %money({_n})% &7from %player%." to arg-1
+
+command /eco <text> <offline player> <number>:
+	description: Changes the money of someone
+	usage: /eco <give|take|set> <player> <amount>
+	permission: economy.admin
+	permission message: &cOnly admins can do this.
+	trigger:
+		if arg-1 is "give":
+			add arg-3 to {balance::%uuid of arg-2%}
+		else if arg-1 is "take":
+			remove arg-3 from {balance::%uuid of arg-2%}
+		else if arg-1 is "set":
+			set {balance::%uuid of arg-2%} to arg-3
+		else:
+			send "&cUse give, take or set." to sender
+			stop
+		send "&7%arg-2% now has %money({balance::%uuid of arg-2%})%" to sender
+
+command /top:
+	description: Who has the most money
+	trigger:
+		send "&6The richest players:" to sender
+		loop indices of {balance::*} in descending order:
+			loop-iteration <= 10
+			send "&7%loop-iteration%. &f%offline player loop-value%&7: %money({balance::%loop-value%})%" to sender

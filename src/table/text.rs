@@ -137,6 +137,7 @@ pub fn rows(t: &mut Table) {
         let at = if c.tag("last") { t.rfind(&*what) } else { t.find(&*what) }?;
         Some(t[..at].chars().count() + 1)
     });
+    t.expression(&["(nl|new[ ]line|line[ ]break)"], TEXT, Many::One, "Goes on in the next line.", "broadcast \"first line%nl%second line\"", |_| "\n");
     t.expression(&["trimmed %texts%"], TEXT, Many::As(0), "Without spaces at the start and end.", "set {_x} to trimmed {_x}", |c| each(c, 0, |t| t.trim().to_owned()));
     t.expression(&["reversed text %text%"], TEXT, Many::One, "A text from the last to the first letter.", "send reversed text \"abc\"", |c| c.text(0).map(|t| t.chars().rev().collect::<String>()));
     t.expression(&["[a] random (character|letter) (from|between) %text% (to|and) %text%"], TEXT, Many::One, "A letter by chance.", "send random character from \"a\" to \"z\"", |c| {

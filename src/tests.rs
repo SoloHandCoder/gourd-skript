@@ -184,3 +184,16 @@ fn nothing_crashes_the_parser() {
     load_for_tests("deep.sk", &format!("on load:\n\tset {{_x}} to {}", "1 + ".repeat(5000)));
     load_for_tests("deep.sk", &(0..500).map(|i| format!("{}if 1 is 1:\n", "\t".repeat(i))).collect::<String>());
 }
+#[test]
+fn example_scripts_have_no_mistakes() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/examples");
+    let mut n = 0;
+    let mut bad = vec![];
+    for f in std::fs::read_dir(dir).unwrap().map(|f| f.unwrap().path()) {
+        let s = load_for_tests(&f.file_name().unwrap().to_string_lossy(), &std::fs::read_to_string(&f).unwrap());
+        bad.extend(s.problems.iter().map(|p| crate::files::problem(&s.name, p)));
+        n += 1;
+    }
+    assert!(bad.is_empty(), "\n{}", bad.join("\n"));
+    assert!(n >= 8);
+}

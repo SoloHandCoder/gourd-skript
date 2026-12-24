@@ -1,0 +1,25 @@
+# /daily gives a present once a day; coming back every day makes it better.
+
+command /daily:
+	description: Your present of the day
+	executable by: players
+	trigger:
+		set {_id} to uuid of player
+		if {daily::%{_id}%::last} is set:
+			set {_passed} to time since {daily::%{_id}%::last}
+			if {_passed} < 20 hours:
+				send "&cCome back in %difference between {_passed} and 20 hours%."
+				stop
+			if {_passed} > 2 days:
+				delete {daily::%{_id}%::days}
+		set {daily::%{_id}%::last} to now
+		add 1 to {daily::%{_id}%::days}
+		set {_days} to {daily::%{_id}%::days}
+		give player {_days} of iron ingot
+		chance of 20%:
+			give player a diamond
+			send "&bLucky! You also got a diamond."
+		if {_days} mod 7 is 0:
+			give player a netherite ingot
+			broadcast "&6%player% has come here on %{_days}% days in a row!"
+		send "&aDay %{_days}%: enjoy your present."

@@ -277,14 +277,14 @@ fn bars(t: &mut Table) {
         let ps = c.players(1);
         each_bar(c, 0, |b| ps.iter().for_each(|p| b.hide(*p)));
     });
-    t.effect(&["(delete|remove) boss[ ]bar %bossbars%"], "Removes a bar for good.", "delete boss bar {-bar}", |c| each_bar(c, 0, |b| b.remove()));
-    t.property("(boss[ ]bar|bar) (title|name)", "bossbars", TEXT, "The text of a bar.", "set boss bar title of {-bar} to \"&aNew text\"", |v, _| bar_info(v, |i| i.0.clone())).settable(TEXT, |v, new, _| {
+    t.effect(&["(delete|remove|destroy) [the] boss[ ]bar %bossbars%"], "Removes a bar for good.", "delete boss bar {-bar}", |c| each_bar(c, 0, |b| b.remove()));
+    t.property("((boss[ ]bar|bar) (title|name)|title)", "bossbars", TEXT, "The text of a bar.", "set title of {-bar} to \"&aNew text\"", |v, _| bar_info(v, |i| i.0.clone())).settable(TEXT, |v, new, _| {
         if let (Value::Bar(b), Some(t)) = (v, text(new)) {
             b.set_title(out(&t));
             server::BARS.with_borrow_mut(|x| x.entry(format!("{b:?}")).or_default().0 = t);
         }
     });
-    t.property("(boss[ ]bar|bar) (progress|value|percentage)", "bossbars", NUM, "How full a bar is, from 0 to 100.", "set boss bar progress of {-bar} to 50", |v, _| bar_info(v, |i| i.1)).settable(NUM, |v, new, _| {
+    t.property("[(boss[ ]bar|bar)] (progress|percentage)", "bossbars", NUM, "How full a bar is, from 0 to 100.", "set progress of {-bar} to 50", |v, _| bar_info(v, |i| i.1)).settable(NUM, |v, new, _| {
         if let Value::Bar(b) = v {
             let n = num(new, 100.0).clamp(0.0, 100.0);
             b.set_progress((n / 100.0) as f32);

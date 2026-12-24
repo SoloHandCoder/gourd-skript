@@ -1,0 +1,25 @@
+# Nobody can build or fight within 30 blocks of the spawn, except those who may.
+
+options:
+	radius: 30
+
+function at_spawn(l: location) :: boolean:
+	return true if distance between {_l} and spawn of world of {_l} < {@radius} else false
+
+on break or place:
+	if player doesn't have permission "spawn.build":
+		if at_spawn(location of event-block) is true:
+			cancel event
+			send action bar "&cYou can't build at the spawn." to player
+
+on damage of a player:
+	if at_spawn(location of victim) is true:
+		cancel event
+
+on explode:
+	if at_spawn(event-location) is true:
+		cancel event
+
+on spawn of monster:
+	if at_spawn(location of event-entity) is true:
+		cancel event
