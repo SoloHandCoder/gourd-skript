@@ -48,15 +48,8 @@ pub fn rows(t: &mut Table) {
 
 fn chat(t: &mut Table) {
     t.group("Chat, titles and sounds");
-    t.effect(&["(message|send [message[s]]) %objects% to %players/console%", "(message|send [message[s]]) %objects%", "(tell|msg) %players/console% %texts%"], "Sends text to someone. Without `to` it goes to the player of the event or command.", "send \"&aHello %player%!\" to player", |c| {
-        let (what, to) = match c.pattern() {
-            2 => (c.vals(1), c.vals(0)),
-            0 => (c.vals(0), c.vals(1)),
-            _ => {
-                let who = c.ev("sender").or_else(|| c.ev("player")).into_iter().collect();
-                (c.vals(0), who)
-            }
-        };
+    t.effect(&["(message|send [message[s]]) %objects% [to %players/console%]", "(tell|msg) %players/console% %texts%"], "Sends text to someone. Without `to` it goes to the player of the event or command.", "send \"&aHello %player%!\" to player", |c| {
+        let (what, to) = if c.pattern() == 1 { (c.vals(1), c.vals(0)) } else { (c.vals(0), c.vals(1)) };
         for p in &to {
             what.iter().for_each(|w| send(p, &w.show()));
         }
@@ -422,7 +415,7 @@ fn rights(t: &mut Table) {
                 if any { what.iter().any(has) } else { what.iter().all(has) }
             })
     });
-    t.effect(&["(grant|give) [the] permission[s] %texts% to %players%", "(grant|give) %players% [the] permission[s] %texts%"], "Gives a permission until the player leaves.", "give permission \"skript.vip\" to player", |c| {
+    t.effect(&["(grant|give) [the] permission[s] %texts% to %players%", "(grant|give) %players% [the] permission[s] %texts%"], "Gives a permission for good; it is written to plugins/permissions.toml.", "give permission \"skript.vip\" to player", |c| {
         let (a, b) = if c.pattern() == 0 { (0, 1) } else { (1, 0) };
         let what = c.texts(a);
         c.players(b).iter().for_each(|p| what.iter().for_each(|w| p.grant(w)));

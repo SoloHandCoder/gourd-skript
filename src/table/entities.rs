@@ -193,6 +193,28 @@ pub fn rows(t: &mut Table) {
         },
     );
     t.effect(&["(remove|clear|delete) [all [[of] the]] potion effects (from|of) %entities%", "(remove|clear|delete) [all [[of] the]] %entities%'[s] potion effects"], "Ends all effects.", "remove all potion effects from player", |c| c.entities(0).iter().for_each(|e| e.clear_effects()));
+    t.condition(
+        &["%entities% {has} [the] [potion] [effect[s]] [of] %*potion effect types% [(effect|potion)]", "%entities% {has} [the] (potion|potion effect) [of] %potion effect types%"],
+        "Is a potion effect working on them?",
+        "if player has night vision:\n    send \"You can see in the dark\"",
+        |c| {
+            let (want, any) = (c.vals(1), c.is_or(1));
+            let not = c.tag("not");
+            let ok = c.entities(0).iter().all(|e| {
+                let have = e.effects();
+                let mut has = |w: &Value| matches!(w, Value::Effect(w) if have.iter().any(|h| *h.0 == **w));
+                (if any { want.iter().any(&mut has) } else { want.iter().all(&mut has) }) != not
+            });
+            ok != not
+        },
+    );
+    t.expression(&["[the] (level|tier) of [the] [potion] [effect] %potion effect type% (of|on) %entity%", "[the] %potion effect type% (level|tier) of %entity%"], NUM, Many::One, "How strong a potion effect is; 0 without it.", "send \"%level of speed of player%\"", |c| {
+        let (Some(Value::Effect(w)), Some(e)) = (c.one(0), c.entity(1)) else { return 0.0 };
+        e.effects().iter().find(|h| *h.0 == *w).map_or(0.0, |h| h.1.into())
+    });
+    t.expression(&["[(all [[of] the]|the)] [active] potion effects (of|on) %entities%"], EFFECT, Many::Many, "The potion effects someone has.", "loop potion effects of player:\n    send \"%loop-value%\"", |c| {
+        c.entities(0).iter().flat_map(|e| e.effects()).map(|e| Value::Effect(e.0.as_str().into())).collect::<Vec<_>>()
+    });
     t.effect(&["(remove|clear) [potion of] %potion effect types% [potion] [effect] from %entities%"], "Ends an effect.", "remove speed from player", |c| {
         let fx = c.vals(0);
         for e in c.entities(1) {

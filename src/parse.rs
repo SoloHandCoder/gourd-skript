@@ -516,7 +516,9 @@ impl<'a> Parser<'a> {
         if b[0] == b'{' && variable_end(s, 0) == Some(s.len()) {
             return self.variable(&s[1..s.len() - 1]).map(|v| Rc::new(Expr::Var(v)));
         }
-        let simple = literals(s, want & (types::NUM | types::BOOL | types::SPAN));
+        // `7:00` is a time rather than seven minutes
+        let span = if s.contains(':') && want.has(types::TIME) { types::TIME } else { types::SPAN };
+        let simple = literals(s, want & (types::NUM | types::BOOL | span));
         if !simple.is_empty() {
             return Some(Rc::new(Expr::Lit(simple)));
         }
@@ -919,7 +921,10 @@ impl<'a> Parser<'a> {
             return None;
         }
         Some(Rc::new(match built_in {
-            Some(b) if (self.functions)(name).is_none() => Expr::BuiltIn(b, args),
+            Some(b) if (self.functions)(name).is_none() => {
+                args.iter_mut().zip(&f.parameters).filter(|a| a.0.is_none()).for_each(|(a, p)| *a = p.default.clone());
+                Expr::BuiltIn(b, args)
+            }
             _ => {
                 let (ty, many) = f.returns.unwrap_or((ANY, false));
                 Expr::Function(f.name.clone(), args, ty, many)
@@ -1388,6 +1393,9 @@ impl<'a> Parser<'a> {
 
     /// Finds the event of a line such as `on break of stone`.
     pub fn event_line(&mut self, s: &str) -> Vec<(&'static EventDef, Call)> {
+        // `on damage of player` means any player, not the one of the event before
+        self.event = None;
+        self.memo.clear();
         let mut s = s.trim();
         if s.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("on ")) {
             s = s[3..].trim();

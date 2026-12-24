@@ -24,6 +24,8 @@ mod value;
 mod vars;
 
 #[cfg(test)]
+mod guide;
+#[cfg(test)]
 mod tests;
 
 use gourd_plugin::*;

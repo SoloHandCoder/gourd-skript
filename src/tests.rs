@@ -197,3 +197,21 @@ fn example_scripts_have_no_mistakes() {
     assert!(bad.is_empty(), "\n{}", bad.join("\n"));
     assert!(n >= 8);
 }
+#[test]
+fn places() {
+    gives("log \"%location(8, -61, 8)% %x-coordinate of location(8, -61, 8, world \"world\")%\"", &["x: 8, y: -61, z: 8 in 'world' 8"]);
+    gives("set {_l} to location(1, 2, 3, world \"world_nether\")\nlog \"%{_l}% %distance between location(0, 0, 0) and location(3, 4, 0)%\"", &["x: 1, y: 2, z: 3 in 'world_nether' 5"]);
+}
+#[test]
+fn causes_and_effects() {
+    let s = load_for_tests("d.sk", "on damage:\n\tif damage cause is lava:\n\t\tlog \"lava\"\n\tif damage cause is fall or lava:\n\t\tlog \"both\"\n\tif damage cause is fall:\n\t\tlog \"fall\"\n\tdamage cause is not lava\n\tlog \"not\"");
+    assert!(s.problems.is_empty(), "{:?}", s.problems);
+    LOG.take();
+    Shot::new().with("damage cause", crate::events::cause_word("lava")).run(&s.triggers[0]);
+    assert_eq!(LOG.take(), ["lava", "both"]);
+    let p = crate::value::player_from_uuid("0123456789abcdef0123456789abcdef").unwrap();
+    crate::value::remember_name(p, "Alice");
+    let s = load_for_tests("d.sk", "on damage:\n\tstop\non damage of player:\n\tlog \"%victim% %damage%\"\non damage of zombie:\n\tlog \"zombie\"");
+    s.triggers.iter().for_each(|t| drop(Shot::new().with("victim", crate::value::Value::Player(p)).with("damage", 3).run(t)));
+    assert_eq!(LOG.take(), ["Alice 3"]);
+}

@@ -360,7 +360,7 @@ pub fn parse_time(s: &str) -> Option<i32> {
 }
 fn time_text(t: i32) -> String {
     let minutes = ((t + 6000).rem_euclid(24000) as f64 * 0.06 + 1e-6) as i32;
-    format!("{:02}:{:02}", minutes / 60, minutes % 60)
+    format!("{}:{:02}", minutes / 60, minutes % 60)
 }
 
 thread_local!(pub static TIME_ZONE: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) });
@@ -872,7 +872,9 @@ pub fn literals(s: &str, want: Ty) -> Vec<Value> {
         }
     }
     if is(types::SPAN) && !(want == types::ANY && low.contains(':')) {
-        if let Some(v) = parse_span(&low) {
+        // `every second`
+        let one = (want == types::SPAN && ["tick", "second", "minute", "hour", "day"].contains(&&*low)).then(|| format!("1 {low}"));
+        if let Some(v) = parse_span(one.as_deref().unwrap_or(&low)) {
             return vec![Value::Span(v)];
         }
     }
