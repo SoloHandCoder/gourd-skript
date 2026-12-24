@@ -629,6 +629,10 @@ fn example_scripts_run() {
     packet(&mut a, -1, "Magic wand");
     a.command("arena 1");
     packet(&mut a, s2c::BOSS_EVENT, "Wave 1 of 1");
-    drop(b);
-    says(&mut a, "Bob");
+    // whoever fights leaves: the arena is free again
+    asks(&mut b, "arena", "There is already a fight");
+    drop(a);
+    says(&mut b, "Alice");
+    b.command("arena 2");
+    packet(&mut b, s2c::BOSS_EVENT, "Wave 1 of 2");
 }

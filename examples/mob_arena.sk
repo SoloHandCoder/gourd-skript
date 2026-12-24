@@ -30,8 +30,10 @@ command /arena [<number=3>]:
 					else:
 						delete {-monsters::%loop-index%}
 				set progress of {_bar} to {_left} * 100 / ({_wave} * 2)
-				player is online
 				wait 10 ticks
+			if {-arena} is not set:
+				delete boss bar {_bar}
+				stop
 			send title "&aWave %{_wave}% done" to player for 2 seconds
 			wait 3 seconds
 		delete boss bar {_bar}
@@ -40,6 +42,11 @@ command /arena [<number=3>]:
 		add 50 to player's experience
 		launch creeper shaped firework coloured lime and yellow at player
 		broadcast "&6%player% has won against %{_waves}% waves!"
+
+on quit:
+	if player is {-arena}:
+		kill {-monsters::*}
+		delete {-arena}
 
 on death of player:
 	if victim is {-arena}:
