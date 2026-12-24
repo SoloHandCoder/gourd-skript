@@ -549,7 +549,7 @@ on break of oak leaves:
 on death of player:
 	drop 1 bone named "&7Bone of %victim%" at victim
 
-== expression inventory of players = Inventory of a player
+== expression inventory of entities = Inventory of a player or animal
 -- Counts, takes and gives.
 command /exchange:
 	trigger:
@@ -569,6 +569,11 @@ command /enter-arena:
 		clear player's inventory
 		give player iron sword, bow and 32 arrows
 		teleport player to {arena}
+-- Feeds the donkey its rider is travelling with.
+command /packlunch:
+	trigger:
+		add 8 bread to inventory of player's vehicle
+		send "Your donkey carries %amount of bread in inventory of player's vehicle% bread."
 
 == expression chest inventory named text = New menu
 -- A shop with two things to buy.

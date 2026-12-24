@@ -766,6 +766,17 @@ command /boat:
 			if player is riding a chest boat:
 				if player isn't riding a minecart:
 					send "on a boat"
+command /cart:
+	trigger:
+		spawn a chest minecart at player
+		set {_c} to last spawned entity
+		add 5 diamonds to inventory of {_c}
+		remove 2 diamonds from {_c}'s inventory
+		send "cart has %amount of diamonds in inventory of {_c}%"
+		open inventory of {_c} to player
+on inventory open:
+	event-entity is a chest minecart
+	send "opened %event-entity% with %amount of diamonds in event-inventory%" to player
 command /target:
 	trigger:
 		spawn a zombie 5 blocks above player
@@ -795,6 +806,9 @@ command /tags:
     a.command("boat");
     says(&mut a, "vehicle oak chest boat");
     says(&mut a, "on a boat");
+    a.command("cart");
+    says(&mut a, "cart has 3");
+    says(&mut a, "with 3");
     a.command("target");
     says(&mut a, "wants Alice");
     says(&mut a, "now <none> burning");

@@ -541,7 +541,7 @@ impl Value {
             Value::Inv(Inv::Menu(m)) => format!("inventory named {}", m.title.borrow()).into(),
             Value::Inv(Inv::World(c)) => match c.block() {
                 Some(b) => format!("inventory of {}", plain_name(b.name())).into(),
-                None => "ender chest".into(),
+                None => c.entity().map_or("ender chest".into(), |e| format!("inventory of {}", plain_name(&e.kind())).into()),
             },
             Value::Slot(i, n) => match i.get(*n) {
                 Some(i) if !i.is_empty() => item_text(&ItemValue::new(i)).into(),
@@ -581,7 +581,7 @@ impl Value {
             Value::Player(p) => p.is_online().then(|| p.location()),
             Value::Entity(e) => e.exists().then(|| e.location()),
             Value::Slot(Inv::Player(p), _) => Some(p.location()),
-            Value::Slot(Inv::World(c), _) | Value::Inv(Inv::World(c)) => c.block().map(|b| b.world().at(b.pos)),
+            Value::Slot(Inv::World(c), _) | Value::Inv(Inv::World(c)) => c.block().map(|b| b.world().at(b.pos)).or_else(|| Some(c.entity()?.location())),
             _ => None,
         }
     }
@@ -607,6 +607,7 @@ impl Value {
             Value::Player(p) if is(types::ENTITY) => return Some(Value::Player(*p)),
             Value::Player(p) if is(types::INV) => return Some(Value::Inv(Inv::Player(*p))),
             Value::Block(w, p, _) if is(types::INV) => return w.block(*p).container().map(|c| Value::Inv(Inv::World(c))),
+            Value::Entity(e) if is(types::INV) => return e.container().map(|c| Value::Inv(Inv::World(c))),
             Value::Loc(l) if is(types::BLOCK) => return Some(Value::Block(l.world, l.pos.block(), None)),
             Value::Num(n) if is(types::TEXT) => return Some(number(*n).into()),
             _ => {}

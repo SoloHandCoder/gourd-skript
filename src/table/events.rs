@@ -134,8 +134,8 @@ pub fn rows(t: &mut Table) {
     )
     .cancellable()
     .filter(|c| c.fits(0, "item"));
-    t.event(&["[player] inventory clos(e|ing)", "[player] clos(e|ing) [of] [an] inventory"], Source::InventoryClose, "player:player, inventory:inventory, block:block", "Someone closes a chest or a menu of a script.", "on inventory close:\n    send \"Bye\"");
-    t.event(&["[player] inventory open[ed|ing]", "[player] open[ing] [of] [an] inventory"], Source::InventoryOpen, "player:player, inventory:inventory, block:block", "Someone opens a chest, a furnace and so on, or a menu of a script. `event-block` is the chest.", "on inventory open:\n    if event-block is an ender chest:\n        cancel event").cancellable();
+    t.event(&["[player] inventory clos(e|ing)", "[player] clos(e|ing) [of] [an] inventory"], Source::InventoryClose, "player:player, inventory:inventory, block:block, entity:entity", "Someone closes a chest or a menu of a script. `event-entity` is the minecart, boat or animal it belongs to.", "on inventory close:\n    send \"Bye\"");
+    t.event(&["[player] inventory open[ed|ing]", "[player] open[ing] [of] [an] inventory"], Source::InventoryOpen, "player:player, inventory:inventory, block:block, entity:entity", "Someone opens a chest, a furnace and so on, or a menu of a script. `event-block` is the chest, `event-entity` the minecart, boat or animal with a chest.", "on inventory open:\n    if event-block is an ender chest:\n        cancel event").cancellable();
     t.event(&["[player] ((eat|drink)[ing]|consum(e|ing)) [[of] %-items%]"], Source::Consume, "player:player, item|consumed item:item", "Someone finishes eating or drinking.", "on consume of golden apple:\n    broadcast \"%player% feels strong\"").cancellable().filter(|c| c.fits(0, "item"));
     t.event(&["[player] (arm swing[ing]|swing[ing] arm|swing[ing])"], Source::Swing, "player:player, item:item", "Any left click, also into the air.", "on arm swing:\n    send action bar \"Swoosh\" to player");
 

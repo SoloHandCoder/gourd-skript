@@ -378,7 +378,7 @@ pub fn rows(t: &mut Table) {
         _ => vec![],
     });
     // after those above, so that "items in {_block}'s inventory" is about the block
-    t.expression(&["[the] inventor(y|ies) of %players/blocks%", "%players/blocks%'[s] inventor(y|ies)"], INV, Many::As(0), "What a player carries, or what is in a chest, barrel, furnace, hopper and so on.", "on right click on chest:\n    add diamond to inventory of event-block", |c| c.vals(0).iter().filter_map(|v| v.to(INV)).collect::<Vec<_>>());
+    t.expression(&["[the] inventor(y|ies) of %entities/blocks%", "%entities/blocks%'[s] inventor(y|ies)"], INV, Many::As(0), "What a player carries, or what is in a chest, barrel, furnace, hopper and so on, in a minecart or boat with a chest, or on a donkey or llama with one.", "on right click on chest:\n    add diamond to inventory of event-block", |c| c.vals(0).iter().filter_map(|v| v.to(INV)).collect::<Vec<_>>());
     t.condition(&["%inventory/player% (can hold|{has} [enough] (space|room) (for|to hold)) %items%", "%inventory/player% not:(can't|cannot|can not) hold %items%"], "Is there room?", "if player's inventory has space for 5 diamonds:\n    give player 5 diamonds", |c| {
         let Some(i) = c.inventory(0) else { return false };
         let (room, filled) = (room(&i), i.filled());

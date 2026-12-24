@@ -155,7 +155,7 @@ pub fn wire(attackers: bool) {
         BlockPlace BlockPlaceEvent |e| Shot::new().with("player", e.player).with("block", block(&e.block));
         InventoryClick InventoryClickEvent |e| clicked(e);
         InventoryClick CreativeClickEvent |e| creative(e);
-        InventoryOpen OpenContainerEvent |e| Shot::new().with("player", e.player).with("block", block(&e.block)).with("inventory", inventory(&e.block));
+        InventoryOpen OpenContainerEvent |e| Shot::new().with("player", e.player).with("block", block(&e.block)).with("entity", e.entity).with("inventory", inventory(&e.block, e.entity));
         RideMove RideMoveEvent |e| {
             let w = e.player.world();
             Shot::new().with("player", e.player).with("vehicle", e.vehicle).with("past location", w.at(e.from)).with("new location", w.at(e.to))
@@ -186,7 +186,7 @@ pub fn wire(attackers: bool) {
         Swing SwingEvent |e| Shot::new().with("player", e.player).with("item", e.item.clone());
         Sneak SneakEvent |e| Shot::new().with("player", e.player).with("sneaking", e.sneaking);
         Held HotbarChangeEvent |e| Shot::new().with("player", e.player).with("new slot", Value::Slot(Inv::Player(e.player), e.slot as usize)).with("item", e.item.clone());
-        InventoryClose CloseContainerEvent |e| Shot::new().with("player", e.player).with("block", block(&e.block)).with("inventory", inventory(&e.block));
+        InventoryClose CloseContainerEvent |e| Shot::new().with("player", e.player).with("block", block(&e.block)).with("entity", e.entity).with("inventory", inventory(&e.block, e.entity));
         Craft CraftEvent |e| Shot::new().with("player", e.player).with("item", e.item.clone());
         Enchant EnchantEvent |e| Shot::new().with("player", e.player).with("item", e.item.clone()).with("enchantment cost", e.levels);
         Sprint SprintEvent |e| Shot::new().with("player", e.player).with("sprinting", e.sprinting);
@@ -300,8 +300,8 @@ pub fn wire(attackers: bool) {
 fn block(b: &gourd_plugin::Block) -> Value {
     Value::Block(b.world(), b.pos, Some(b.full_name().into()))
 }
-fn inventory(b: &gourd_plugin::Block) -> Option<Value> {
-    b.container().map(|c| Value::Inv(Inv::World(c)))
+fn inventory(b: &gourd_plugin::Block, e: Option<gourd_plugin::Entity>) -> Option<Value> {
+    e.map_or_else(|| b.container(), |e| e.container()).map(|c| Value::Inv(Inv::World(c)))
 }
 pub const SIGN_LINES: [&str; 4] = ["line 1", "line 2", "line 3", "line 4"];
 

@@ -686,8 +686,8 @@ on inventory click:
 			send "Bought"
 ```
 
-**Someone closes a chest or a menu of a script**  
-Knows `player`, `inventory`, `event-block`.
+**Someone closes a chest or a menu of a script. `event-entity` is the minecart, boat or animal it belongs to**  
+Knows `player`, `inventory`, `event-block`, `event-entity`.
 
 ```
 [player] inventory clos(e|ing)
@@ -701,8 +701,8 @@ on inventory close:
 	send "Bye"
 ```
 
-**Someone opens a chest, a furnace and so on, or a menu of a script. `event-block` is the chest**  
-Knows `player`, `inventory`, `event-block`. Can be cancelled.
+**Someone opens a chest, a furnace and so on, or a menu of a script. `event-block` is the chest, `event-entity` the minecart, boat or animal with a chest**  
+Knows `player`, `inventory`, `event-block`, `event-entity`. Can be cancelled.
 
 ```
 [player] inventory open[ed|ing]
@@ -5708,11 +5708,11 @@ loop viewers of {-shop}:
 	send "Sale!" to loop-value
 ```
 
-**What a player carries, or what is in a chest, barrel, furnace, hopper and so on**
+**What a player carries, or what is in a chest, barrel, furnace, hopper and so on, in a minecart or boat with a chest, or on a donkey or llama with one**
 
 ```
-[the] inventor(y|ies) of %players/blocks%
-%players/blocks%'[s] inventor(y|ies)
+[the] inventor(y|ies) of %entities/blocks%
+%entities/blocks%'[s] inventor(y|ies)
 ```
 
 Example:
