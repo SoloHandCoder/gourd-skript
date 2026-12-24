@@ -20,6 +20,8 @@ always complete.
 - [Text](#text)
 - [If, loops and waiting](#if-loops-and-waiting)
 - [Events](#events)
+- [Queues and functions by name](#queues-and-functions-by-name)
+- [Hidden players](#hidden-players)
 - [Chat, titles and sounds](#chat-titles-and-sounds)
 - [Side board and tab list](#side-board-and-tab-list)
 - [Boss bars](#boss-bars)
@@ -27,8 +29,10 @@ always complete.
 - [Permissions, kick and ban](#permissions-kick-and-ban)
 - [Mobs and health](#mobs-and-health)
 - [Moving and teleporting](#moving-and-teleporting)
+- [Tags](#tags)
 - [Inventories and menus](#inventories-and-menus)
 - [Blocks](#blocks)
+- [Signs](#signs)
 - [Worlds, time and weather](#worlds-time-and-weather)
 - [Explosions, lightning and particles](#explosions-lightning-and-particles)
 - [Vectors](#vectors)
@@ -334,8 +338,8 @@ on player move:
 		send action bar "Careful!" to player
 ```
 
-**Someone was moved far in one moment. Gourd only shows this after it happened**  
-Knows `player`, `past location`, `new location`.
+**Someone is moved somewhere else, by a command, a portal, an ender pearl or a script**  
+Knows `player`, `past location`, `new location` (can be changed). Can be cancelled.
 
 ```
 [player] teleport[ing]
@@ -427,8 +431,8 @@ on tool change:
 	send action bar "%player's tool%" to player
 ```
 
-**The game mode of someone changed**  
-Knows `player`, `gamemode`, `past gamemode`.
+**The game mode of someone changes**  
+Knows `player`, `gamemode`, `past gamemode`. Can be cancelled.
 
 ```
 [player] game mode change [to %gamemodes%]
@@ -455,8 +459,8 @@ on level up:
 	send "&aLevel %new level%!"
 ```
 
-**Someone eats or gets hungry. Cancelling puts the food back**  
-Knows `player`, `new food level`, `old food level`. Can be cancelled.
+**Someone eats or gets hungry**  
+Knows `player`, `new food level` (can be changed), `old food level`. Can be cancelled.
 
 ```
 [player] (food|hunger) (level|met(er|re)|bar) chang(e|ing)
@@ -467,6 +471,80 @@ Example:
 ```skript
 on food level change:
 	cancel event
+```
+
+**Someone gets experience points**  
+Knows `player`, `experience` (can be changed). Can be cancelled.
+
+```
+[player] (level progress|[e]xp|experience) (change|update|increase|gain)
+[player] (gain|receive)[ing] (experience|xp)
+```
+
+Example:
+
+```skript
+on xp change:
+	set event-experience to event-experience * 2
+```
+
+**Someone goes to bed**  
+Knows `player`, `event-block`. Can be cancelled.
+
+```
+bed enter[ing]
+[player] enter[ing] [a] bed
+```
+
+Example:
+
+```skript
+on bed enter:
+	cancel event
+	send "No time to sleep" to player
+```
+
+**Someone gets up**  
+Knows `player`.
+
+```
+bed leav(e|ing)
+[player] leav(e|ing) [a] bed
+```
+
+Example:
+
+```skript
+on bed leave:
+	send "Good morning" to player
+```
+
+**Someone types a command of a script and needs suggestions. Better use `suggestions:` in the command**  
+Knows `player`, `command`, `full input`, `current input`, `tab completions` (can be changed). Can be cancelled.
+
+```
+tab complet(e|ion|ing) [(of|for) %texts%]
+```
+
+Example:
+
+```skript
+on tab complete of "/pay":
+	remove "%player%" from tab completions
+```
+
+**Someone made an advancement**  
+Knows `player`, `advancement`.
+
+```
+[player] advancement [complete|earn|made] [%texts%]
+```
+
+Example:
+
+```skript
+on advancement "story/mine_diamond":
+	give player 5 gold ingots
 ```
 
 **Someone came into another world**  
@@ -502,8 +580,8 @@ on right click with stick:
 		strike lightning at player's target block
 ```
 
-**Someone breaks a block**  
-Knows `player`, `event-block`. Can be cancelled.
+**Someone breaks a block. `drops` and `experience` are what comes out of it; both can be changed**  
+Knows `player`, `event-block`, `drops` (can be changed), `dropped experience` (can be changed). Can be cancelled.
 
 ```
 [block] (break[ing]|min(e|ing)) [[of] %items%]
@@ -593,8 +671,8 @@ on inventory click:
 			send "Bought"
 ```
 
-**Someone closes a menu of a script**  
-Knows `player`, `inventory`.
+**Someone closes a chest or a menu of a script**  
+Knows `player`, `inventory`, `event-block`.
 
 ```
 [player] inventory clos(e|ing)
@@ -608,8 +686,8 @@ on inventory close:
 	send "Bye"
 ```
 
-**A menu of a script opens**  
-Knows `player`, `inventory`.
+**Someone opens a chest, a furnace and so on, or a menu of a script. `event-block` is the chest**  
+Knows `player`, `inventory`, `event-block`. Can be cancelled.
 
 ```
 [player] inventory open[ed|ing]
@@ -620,7 +698,8 @@ Example:
 
 ```skript
 on inventory open:
-	play sound "block.chest.open" to player
+	if event-block is an ender chest:
+		cancel event
 ```
 
 **Someone finishes eating or drinking**  
@@ -651,7 +730,322 @@ on arm swing:
 	send action bar "Swoosh" to player
 ```
 
+**Someone presses the key that swaps the items of both hands. Good as a key for menus. `item` is what they hold now**  
+Knows `player`, `event-item`, `off hand item`. Can be cancelled.
+
+```
+swap[ping of] [(hand|held)] item[s]
+[player] swap[ping] [of] hand[s] [item[s]]
+```
+
+Example:
+
+```skript
+on swap hand items:
+	cancel event
+	send "No" to player
+```
+
+**Someone wrote on a sign. The lines can be changed**  
+Knows `player`, `event-block`, `front`, `line 1` (can be changed), `line 2` (can be changed), `line 3` (can be changed), `line 4` (can be changed). Can be cancelled.
+
+```
+sign (chang[e]|edit)[ing]
+[player] (chang[e]|edit)[ing] [a] sign
+```
+
+Example:
+
+```skript
+on sign change:
+	if line 1 is "[shop]":
+		set line 1 to "&2[Shop]"
+		set line 4 to "&8%player%"
+```
+
+**Someone took something out of a crafting table or their own crafting slots**  
+Knows `player`, `event-item`.
+
+```
+[player] craft[ing] [[of] %items%]
+```
+
+Example:
+
+```skript
+on craft of diamond sword:
+	broadcast "%player% is armed"
+```
+
+**Someone enchanted an item at an enchanting table**  
+Knows `player`, `event-item`, `enchantment cost`.
+
+```
+[item] enchant[ing]
+```
+
+Example:
+
+```skript
+on enchant:
+	send "Magic!" to player
+```
+
+**The tool of someone broke**  
+Knows `player`, `event-item`.
+
+```
+[player] tool break[ing]
+[player] break[ing] (a|the|) tool
+```
+
+Example:
+
+```skript
+on tool break:
+	send "Make a new one" to player
+```
+
+**Someone takes up water, lava and so on, or pours it out**  
+Knows `player`, `event-block`, `event-item`, `fill`. Can be cancelled.
+
+```
+bucket fill[ing]
+[player] fill[ing] [a] bucket
+bucket empty[ing]
+[player] empty[ing] [a] bucket
+```
+
+Example:
+
+```skript
+on bucket empty:
+	if event-item is lava bucket:
+		cancel event
+```
+
+**An item comes to lie on the ground**  
+Knows `event-entity`, `event-item`. Can be cancelled.
+
+```
+(item spawn[ing]|spawn[ing] of item) [[of] %items%]
+```
+
+Example:
+
+```skript
+on item spawn of rotten flesh:
+	cancel event
+```
+
+**Someone catches something with a fishing rod**  
+Knows `player`, `event-item`. Can be cancelled.
+
+```
+[player] (fish[ing]|fish[ing] catch|fish caught) [[of] %items%]
+```
+
+Example:
+
+```skript
+on fishing:
+	send "A %event-item%!" to player
+```
+
+**Someone or a mob steps on a pressure plate or tripwire**  
+Knows `event-entity`, `player`, `event-block`. Can be cancelled.
+
+```
+(step[ping] on|tripping) [a] (pressure plate|button|trip[wire])
+[a] (pressure plate|trip[wire]) (step|press|trip)[ping|ing]
+```
+
+Example:
+
+```skript
+on stepping on a pressure plate:
+	send "Click" to player
+```
+
+**Fire destroys a block**  
+Knows `event-block`. Can be cancelled.
+
+```
+[block] (burn[ing]) [[of] %items%]
+```
+
+Example:
+
+```skript
+on burn of oak log:
+	cancel event
+```
+
+**Fire begins somewhere; `block` is where the fire will be**  
+Knows `event-block`, `player`. Can be cancelled.
+
+```
+[block] ignit(e|ion|ing)
+```
+
+Example:
+
+```skript
+on ignition:
+	cancel event
+```
+
+**A plant or tree grows. The block is still as it was before**  
+Knows `event-block`. Can be cancelled.
+
+```
+(grow[th]|growing) [of %items%]
+```
+
+Example:
+
+```skript
+on grow of wheat:
+	chance of 50%:
+		cancel event
+```
+
+**Leaves without a tree fall off**  
+Knows `event-block`. Can be cancelled.
+
+```
+leaves decay[ing]
+```
+
+Example:
+
+```skript
+on leaves decay:
+	cancel event
+```
+
 ### Mobs and fights
+
+**Someone or a mob gets health back, in hearts**  
+Knows `event-entity`, `heal amount` (can be changed). Can be cancelled.
+
+```
+heal[ing] [of %entitytypes%] [by <.+>]
+```
+
+Example:
+
+```skript
+on healing of player:
+	set heal amount to 1
+```
+
+**An arrow, snowball, potion and so on flies off**  
+Knows `projectile`, `shooter`. Can be cancelled.
+
+```
+[projectile] (shoot|launch)[ing] [[of] %entitytypes%]
+```
+
+Example:
+
+```skript
+on shoot:
+	if projectile is an arrow:
+		ignite projectile
+```
+
+**A mob decides to attack someone**  
+Knows `event-entity`, `target`. Can be cancelled.
+
+```
+[entity] target[ing] [[by] %entitytypes%]
+```
+
+Example:
+
+```skript
+on target:
+	if target is op:
+		cancel event
+```
+
+**Someone tames an animal**  
+Knows `player`, `event-entity`. Can be cancelled.
+
+```
+[entity] tam(e|ing) [of %entitytypes%]
+```
+
+Example:
+
+```skript
+on tame:
+	send "A friend!" to player
+```
+
+**Someone gets on a horse, boat, minecart and so on**  
+Knows `event-entity`, `player`, `vehicle`. Can be cancelled.
+
+```
+vehicle enter
+enter[ing] [a] vehicle
+mount[ing]
+```
+
+Example:
+
+```skript
+on vehicle enter:
+	send "Hold tight" to event-entity
+```
+
+**Someone gets off again. The key can be stopped with `cancel event`**  
+Knows `event-entity`, `player`, `vehicle`. Can be cancelled.
+
+```
+vehicle exit
+exit[ing] [a] vehicle
+dismount[ing]
+```
+
+Example:
+
+```skript
+on dismount:
+	if vehicle is a boat:
+		cancel event
+```
+
+**Someone moves with a horse, boat and so on. This happens very often**  
+Knows `player`, `vehicle`, `past location`, `new location`. Can be cancelled.
+
+```
+vehicle move
+[player] rid(e|ing)
+```
+
+Example:
+
+```skript
+on vehicle move:
+	if block below vehicle is ice:
+		make player dismount
+```
+
+**Lightning strikes**  
+Knows `event-location`. Can be cancelled.
+
+```
+lightning [strike]
+```
+
+Example:
+
+```skript
+on lightning strike:
+	cancel event
+```
 
 **Someone loses health. The damage is in hearts**  
 Knows `victim`, `attacker`, `damage` (can be changed), `damage cause`, `projectile`. Can be cancelled.
@@ -811,8 +1205,8 @@ at 18:00:
 	broadcast "The sun goes down"
 ```
 
-**The weather changed**  
-Knows `weather`, `event-world`.
+**The weather changes**  
+Knows `weather`, `event-world`. Can be cancelled.
 
 ```
 weather change [to %weathertypes%]
@@ -1594,6 +1988,19 @@ if player's tool is a block:
 	send "Build!"
 ```
 
+**Do several fit in one slot?**
+
+```
+%items% is stackable
+```
+
+Example:
+
+```skript
+if player's tool is stackable:
+	send "Yes"
+```
+
 ### Items: values
 
 **An item with an own name**
@@ -1831,6 +2238,46 @@ Example:
 ```skript
 loop items of type wool:
 	give player loop-value
+```
+
+**How much use an item lasts, 0 if it never breaks**
+
+```
+[the] max[imum] (durability|damage) of %items%
+%items%'[s] max[imum] (durability|damage)
+```
+
+Example:
+
+```skript
+send "%max durability of player's tool%"
+```
+
+**How much use is left in an item** (can be changed)
+
+```
+[the] [remaining] durability of %items%
+%items%'[s] [remaining] durability
+```
+
+Example:
+
+```skript
+if durability of player's tool < 10:
+	send "Careful!"
+```
+
+**How many of an item fit in a slot**
+
+```
+[the] max[imum] stack[( |-)size] of %items%
+%items%'[s] max[imum] stack[( |-)size]
+```
+
+Example:
+
+```skript
+send "%max stack size of egg%"
 ```
 
 ## Text
@@ -2550,23 +2997,12 @@ on break:
 		cancel event
 ```
 
-**The broken block drops nothing**
+**A broken block or someone who dies leaves nothing behind**
 
 ```
-(cancel|clear|delete) [the] (drops|items) [of [the] [event-]block]
-```
-
-Example:
-
-```skript
-on break of stone:
-	cancel drops
-```
-
-**Someone who dies leaves nothing behind**
-
-```
-(cancel|clear|delete) [the] (drops|items) of [the] (victim|dead|mob|entity|player)
+(cancel|clear|delete) [the] drops [of (items|([e]xp|experience[s]))]
+(cancel|clear|delete) [the] (item|([e]xp|experience)) drops
+(cancel|clear|delete) [the] (drops|items) of [the] [event-](block|victim|dead|mob|entity|player)
 drop nothing
 ```
 
@@ -2622,6 +3058,23 @@ if event is cancelled:
 
 ### Events: values
 
+**What Tab shows for an argument of a command, below `suggestions:`. The arguments before it are known there already. Without this, suggestions fit the type of the argument** (can be changed)
+
+```
+[the] [command] (suggestions|tab completions) (of|for) %objects%
+%objects%'[s] [command] (suggestions|tab completions)
+```
+
+Example:
+
+```skript
+command /warp <text>:
+	suggestions:
+		set suggestions of arg-1 to "spawn", "shop" and "arena"
+	trigger:
+		send "Off to %arg-1%"
+```
+
 **The number of a slot**
 
 ```
@@ -2634,6 +3087,153 @@ Example:
 ```skript
 if index of event-slot is 13:
 	send "Middle"
+```
+
+## Queues and functions by name
+
+### Queues and functions by name: things to do
+
+**Runs a function that was found by its name. Values joined with `and` are one argument each**
+
+```
+(run|execute) %function% [with arg[ument][s] %objects%]
+```
+
+Example:
+
+```skript
+run function named "reward" with arguments player and 5
+```
+
+### Queues and functions by name: values
+
+**A list in one value. What you ask for with `first element of`, `last 3 elements of` and so on is taken out of it. Good for things to do one after another**
+
+```
+[a] [new] queue [(of|with) %objects%]
+```
+
+Example:
+
+```skript
+set {jobs} to a new queue of "stone" and "iron"
+add "gold" to {jobs}
+send "%first element of {jobs}%"
+```
+
+**The first or last value of a queue. Reading takes it out, `add` puts something there** (can be changed)
+
+```
+[the] (start|end) of %queue%
+```
+
+Example:
+
+```skript
+add "first of all" to the start of {jobs}
+send "%end of {jobs}%"
+```
+
+**All values of a queue as a list; they stay in the queue**
+
+```
+(de|un)queued %queue%
+unrolled %queue%
+```
+
+Example:
+
+```skript
+loop unrolled {jobs}:
+	send "%loop-value%"
+```
+
+**Functions as values, to run them later with `run`. Without that name it is not set**
+
+```
+[(the|a)] function [named] %text% [(in|from) %script%]
+[the] functions [named] %texts% [(in|from) %script%]
+[(all [[of] the]|the)] functions (in|from) %script%
+```
+
+Example:
+
+```skript
+set {_f} to the function named "max"
+set {_x} to result of {_f} with arguments 5 and 7
+```
+
+**Runs a function that was found by its name and gives what it returns**
+
+```
+[the] result[s] of [(running|executing)] %function% [with arg[ument][s] %objects%]
+```
+
+Example:
+
+```skript
+send "%result of function named "min" with arguments 3 and 2%"
+```
+
+## Hidden players
+
+### Hidden players: things to do
+
+**Others don't see a player any more, also not in the tab list. It ends when one of them leaves. Without `from` it is for everyone, also for those who join later**
+
+```
+hide %players% (from|for) %players%
+hide %players%
+```
+
+Example:
+
+```skript
+hide player from all players
+```
+
+**Shows hidden players again**
+
+```
+(reveal|unhide|show) %players% (to|for|from) %players%
+(reveal|unhide) %players%
+```
+
+Example:
+
+```skript
+reveal player to all players
+```
+
+### Hidden players: conditions
+
+**Is a player shown to another, or hidden by a script? What stands between them doesn't matter, see `line of sight` for that**
+
+```
+%players% can see %players%
+%players% is (visible|invisible) (to|for) %players%
+```
+
+Example:
+
+```skript
+if player can see {boss}:
+	send "There"
+```
+
+### Hidden players: values
+
+**The players that someone can't see because of a script**
+
+```
+[(all [[of] the]|the)] hidden players (of|for) %players%
+[(all [[of] the]|the)] players hidden (from|for|by) %players%
+```
+
+Example:
+
+```skript
+reveal hidden players of player to player
 ```
 
 ## Chat, titles and sounds
@@ -4088,13 +4688,14 @@ if player is wearing a diamond helmet:
 **Is nothing between them?**
 
 ```
+%entities% has [a] [direct] line of sight to %entities%
 %entities% can see %entities%
 ```
 
 Example:
 
 ```skript
-if player can see target entity:
+if player has line of sight to target entity:
 	send "There"
 ```
 
@@ -4386,6 +4987,107 @@ Example:
 send "%item of event-entity%"
 ```
 
+## Tags
+
+### Tags: things to do
+
+**Makes a group of your own. Its full name begins with `skript:`; it is gone when the server stops**
+
+```
+register [a[n]] [custom] (item|block|entity [type]) tag named %text% (containing|using) %entitytypes/items%
+```
+
+Example:
+
+```skript
+on load:
+	register an item tag named "money" containing gold ingot and emerald
+```
+
+### Tags: conditions
+
+**Is it in the group?**
+
+```
+%items/entities/entitytypes% is tagged (as|with) %minecrafttags/texts%
+```
+
+Example:
+
+```skript
+on right click:
+	if block is tagged with "logs":
+		send "Wood"
+```
+
+### Tags: values
+
+**A group of items, blocks or mobs that the game or a script knows, such as `"logs"`, `"swords"` or `"skeletons"`**
+
+```
+[((minecraft|vanilla|datapack|paper)|(custom|skript))] [(item|block|entity [type])] tag[s] %texts%
+```
+
+Example:
+
+```skript
+if player's tool is tagged with item tag "swords":
+	send "Careful with that"
+```
+
+**All groups something is in**
+
+```
+[(all [[of] the]|the)] [((minecraft|vanilla|datapack|paper)|(custom|skript))] [(item|block|entity [type])] tags of %item/entity/entitytype%
+%item/entity/entitytype%'[s] [((minecraft|vanilla|datapack|paper)|(custom|skript))] [(item|block|entity [type])] tags
+```
+
+Example:
+
+```skript
+send "%tags of player's tool%"
+```
+
+**All groups there are**
+
+```
+[(all [[of] the]|the)] [((minecraft|vanilla|datapack|paper)|(custom|skript))] (item|block|entity [type]) tags
+(all [[of] the]|the) [((minecraft|vanilla|datapack|paper)|(custom|skript))] tags
+```
+
+Example:
+
+```skript
+loop all block tags:
+	send "%loop-value%"
+```
+
+**What is in a group**
+
+```
+[the] tag (contents|values) of %minecrafttag%
+%minecrafttag%'[s] tag (contents|values)
+```
+
+Example:
+
+```skript
+give player random element out of tag contents of tag "swords"
+```
+
+**The full name of a tag, such as `minecraft:logs`**
+
+```
+[the] [namespace[d]] key[s] of %minecrafttags%
+%minecrafttags%'[s] [namespace[d]] key[s]
+```
+
+Example:
+
+```skript
+send key of tag "logs"
+```
+
 ## Inventories and menus
 
 ### Inventories and menus: things to do
@@ -4404,7 +5106,7 @@ create a menu named "&8Warps" with 1 row:
 	open event-inventory to player
 ```
 
-**Opens a menu for players**
+**Opens a menu or a chest for players, from any distance. An ender chest opens only for its owner**
 
 ```
 (open|show) %inventory% (to|for) %players%
@@ -4461,17 +5163,17 @@ if player's inventory has space for 5 diamonds:
 
 ### Inventories and menus: values
 
-**What a player carries**
+**What is in the ender chest of a player**
 
 ```
-[the] inventor(y|ies) of %players%
-%players%'[s] inventor(y|ies)
+[the] ender chest[s] [inventory] of %players%
+%players%'[s] ender chest[s] [inventory]
 ```
 
 Example:
 
 ```skript
-clear player's inventory
+add 5 diamonds to player's ender chest
 ```
 
 **A new menu with 1 to 6 rows of 9 slots. Players can't take its items; use `on inventory click`**
@@ -4529,7 +5231,7 @@ Example:
 set first empty slot of {_menu} to stone
 ```
 
-**The menu a player looks at**
+**The menu or chest a player looks at**
 
 ```
 [the] (current|open|top) inventory [of %players%]
@@ -4543,10 +5245,23 @@ if player's current inventory is {-shop}:
 	close player's inventory
 ```
 
+**The slots that have some kind of item**
+
+```
+[all [[of] the]] %items% ([with]in|contained in) [[the] inventor(y|ies)] %inventories%
+```
+
+Example:
+
+```skript
+loop all diamonds in player's inventory:
+	set loop-slot to dirt
+```
+
 **Every filled slot**
 
 ```
-[all [[of] the]] items ([with]in|of|contained in) %inventories%
+[all [[of] the]] items ([with]in|of|contained in) [[the] inventor(y|ies)] %inventories%
 ```
 
 Example:
@@ -4594,6 +5309,20 @@ Example:
 ```skript
 loop viewers of {-shop}:
 	send "Sale!" to loop-value
+```
+
+**What a player carries, or what is in a chest, barrel, furnace, hopper and so on**
+
+```
+[the] inventor(y|ies) of %players/blocks%
+%players/blocks%'[s] inventor(y|ies)
+```
+
+Example:
+
+```skript
+on right click on chest:
+	add diamond to inventory of event-block
 ```
 
 ## Blocks
@@ -4652,6 +5381,19 @@ if block below player is solid:
 ```
 
 ### Blocks: values
+
+**What a block would drop, with a tool or the bare hand**
+
+```
+[(all [[of] the]|the)] drops of %blocks% [(using|with) %item%]
+%blocks%'[s] drops [(using|with) %item%]
+```
+
+Example:
+
+```skript
+give player drops of target block using diamond pickaxe
+```
 
 **All blocks up to the sky or down to the bottom of the world**
 
@@ -4799,6 +5541,94 @@ Example:
 
 ```skript
 teleport player to location above highest block at player
+```
+
+## Signs
+
+### Signs: things to do
+
+**Lets the text of signs shine, or not**
+
+```
+make [[the] (front|back) [side[s]] of] %blocks% have (glowing|(normal|non[-| ]glowing)) text
+```
+
+Example:
+
+```skript
+make target block have glowing text
+```
+
+**Nobody can write on a waxed sign**
+
+```
+(wax|unwax) %blocks%
+```
+
+Example:
+
+```skript
+wax target block
+```
+
+### Signs: conditions
+
+**Does the text of a sign shine?**
+
+```
+[[the] (front|back) [side[s]] of] %blocks% has glowing text
+```
+
+Example:
+
+```skript
+if target block has glowing text:
+	send "Bright"
+```
+
+### Signs: values
+
+**One line of a sign, 1 to 4. In `on sign change` it is what someone just wrote** (can be changed)
+
+```
+[the] line %number% [of [the] (front|back) [side]] [of %block%]
+[the] ((1st|first)|(2nd|second)|(3rd|third)|(4th|fourth)) line [of [the] (front|back) [side]] [of %block%]
+```
+
+Example:
+
+```skript
+on right click on oak sign:
+	if line 1 of event-block is "[Heal]":
+		heal player
+		set line 2 of event-block to "&2%player%"
+```
+
+**All four lines of a sign** (can be changed)
+
+```
+[(all [[of] the]|the)] lines [of [the] (front|back) [side]] [of %block%]
+```
+
+Example:
+
+```skript
+on right click on oak sign:
+	loop lines of event-block:
+		send "%loop-value%"
+```
+
+**The dye of the text of a sign** (can be changed)
+
+```
+[the] sign [text] colo[u]r of %blocks%
+%blocks%'[s] sign [text] colo[u]r
+```
+
+Example:
+
+```skript
+set sign color of target block to blue
 ```
 
 ## Worlds, time and weather

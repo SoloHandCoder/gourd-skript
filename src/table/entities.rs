@@ -357,7 +357,7 @@ pub fn rows(t: &mut Table) {
         let has = |w: &Rc<ItemValue>| worn.iter().any(|i| w.matches(i));
         if any { what.iter().any(has) } else { !what.is_empty() && what.iter().all(has) }
     });
-    t.check(&["%entities% {can} see %entities%"], "Is nothing between them?", "if player can see target entity:\n    send \"There\"", |v, c| {
+    t.check(&["%entities% {has} [a] [direct] line of sight to %entities%", "%entities% {can} see %entities%"], "Is nothing between them?", "if player has line of sight to target entity:\n    send \"There\"", |v, c| {
         let Some(a) = v.entity() else { return false };
         c.entities(1).iter().all(|b| {
             let (from, to) = (a.eye_position(), b.eye_position());

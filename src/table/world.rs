@@ -2,6 +2,7 @@
 use super::entities::direction_to;
 use crate::run::{C, value_move};
 use crate::server;
+use crate::text::{from_game, out};
 use crate::syntax::{Many, Mode, Table};
 use crate::types::*;
 use crate::value::{self, ItemValue, Step, Value};
@@ -22,6 +23,10 @@ const MOST: usize = 200_000;
 fn block(w: World, p: BlockPos) -> Value {
     Value::Block(w, p, None)
 }
+fn loot(c: &mut C) -> Vec<gourd_plugin::Item> {
+    let tool = c.item(1).map_or_else(gourd_plugin::Item::empty, |i| i.item.clone());
+    c.blocks(0).iter().flat_map(|(w, p)| w.block(*p).loot(tool.clone())).collect()
+}
 fn vectors(c: &mut C, slot: usize) -> Vec<Pos> {
     c.vals(slot).iter().filter_map(|v| if let Value::Vector(v) = v { Some(*v) } else { None }).collect()
 }
@@ -32,9 +37,123 @@ fn dot(a: Pos, b: Pos) -> f64 {
     a.x * b.x + a.y * b.y + a.z * b.z
 }
 
+/// The side of a sign: the front, if nothing else was said.
+fn side(c: &C, b: (World, BlockPos)) -> Option<gourd_plugin::Sign> {
+    let s = b.0.block(b.1).sign()?;
+    Some(if c.tag("back") { s.other_side() } else { s })
+}
+/// Which line, from 0.
+fn line_number(c: &mut C) -> Option<usize> {
+    let n = match c.pattern() {
+        0 => c.num(0)? as i64,
+        _ => (1..=4).find(|n| c.tag(["one", "two", "three", "four"][*n as usize - 1]))?,
+    };
+    (1..=4).contains(&n).then(|| n as usize - 1)
+}
+/// The lines someone is just writing on a sign are only known to the event.
+fn written(c: &mut C, slot: usize) -> bool {
+    if c.run.event.def.source != crate::syntax::Source::SignEdit || c.tag("back") && c.ev("front").is_some() || c.tag("front") && c.ev("front").is_none() {
+        return false;
+    }
+    let same = |b: &Value| if let Value::Block(w, p, _) = b { Some((*w, *p)) } else { None };
+    let block = c.ev("block").as_ref().and_then(same);
+    c.vals(slot).first().and_then(same).is_none_or(|b| Some(b) == block)
+}
+fn signs(t: &mut Table) {
+    use crate::events::SIGN_LINES;
+    t.group("Signs");
+    t.expression(
+        &["[the] line %number% [of [the] (front:front|back:back) [side]] [of %block%]", "[the] (one:(1st|first)|two:(2nd|second)|three:(3rd|third)|four:(4th|fourth)) line [of [the] (front:front|back:back) [side]] [of %block%]"],
+        TEXT,
+        Many::One,
+        "One line of a sign, 1 to 4. In `on sign change` it is what someone just wrote.",
+        "on right click on oak sign:\n    if line 1 of event-block is \"[Heal]\":\n        heal player\n        set line 2 of event-block to \"&2%player%\"",
+        |c| {
+            let n = line_number(c)?;
+            let slot = 1 - c.pattern();
+            if written(c, slot) {
+                return c.ev(SIGN_LINES[n]).map(|v| v.show());
+            }
+            let b = c.blocks(slot).first().copied()?;
+            side(c, b).map(|s| from_game(&s.line(n)).into())
+        },
+    )
+    .changed(TEXT, |c, mode, new| {
+        let Some(n) = line_number(c) else { return };
+        let slot = 1 - c.pattern();
+        let change = |old: Rc<str>| match mode {
+            Mode::Set => new.first().map(|v| v.show()).unwrap_or_default(),
+            Mode::Add => format!("{old}{}", new.iter().map(|v| v.show().to_string()).collect::<String>()).into(),
+            _ => "".into(),
+        };
+        if written(c, slot) {
+            let old = c.ev(SIGN_LINES[n]).map(|v| v.show()).unwrap_or_default();
+            c.run.event.set(SIGN_LINES[n], [Value::Text(change(old))].into_iter().collect());
+            return;
+        }
+        for b in c.blocks(slot) {
+            if let Some(s) = side(c, b) {
+                s.set_line(n, out(&change(from_game(&s.line(n)).into())));
+            }
+        }
+    });
+    t.expression(&["[(all [[of] the]|the)] lines [of [the] (front:front|back:back) [side]] [of %block%]"], TEXT, Many::Many, "All four lines of a sign.", "on right click on oak sign:\n    loop lines of event-block:\n        send \"%loop-value%\"", |c| {
+        if written(c, 0) {
+            return SIGN_LINES.iter().filter_map(|n| c.ev(n)).map(|v| v.show().to_string()).collect::<Vec<_>>();
+        }
+        let b = c.blocks(0).first().copied();
+        b.and_then(|b| side(c, b)).map(|s| s.lines().iter().map(|l| from_game(l)).collect()).unwrap_or_default()
+    })
+    .changed(TEXT, |c, mode, new| {
+        let lines: Vec<Value> = if mode == Mode::Set { new.iter().take(4).cloned().collect() } else { vec![] };
+        if written(c, 0) {
+            for (i, n) in SIGN_LINES.into_iter().enumerate() {
+                c.run.event.set(n, [lines.get(i).cloned().unwrap_or_else(|| "".into())].into_iter().collect());
+            }
+            return;
+        }
+        for b in c.blocks(0) {
+            if let Some(s) = side(c, b) {
+                s.set_lines(lines.iter().map(|l| out(&l.show())));
+            }
+        }
+    });
+    t.effect(&["make [[the] (front|back:back) [side[s]] of] %blocks% have (glowing|off:(normal|non[-| ]glowing)) text"], "Lets the text of signs shine, or not.", "make target block have glowing text", |c| {
+        let on = !c.tag("off");
+        for b in c.blocks(0) {
+            if let Some(s) = side(c, b) {
+                s.set_glowing(on);
+            }
+        }
+    });
+    t.check(&["[[the] (front|back:back) [side[s]] of] %blocks% {has} glowing text"], "Does the text of a sign shine?", "if target block has glowing text:\n    send \"Bright\"", |v, c| {
+        matches!(v, Value::Block(w, p, _) if side(c, (*w, *p)).is_some_and(|s| s.is_glowing()))
+    });
+    t.effect(&["(wax|off:unwax) %blocks%"], "Nobody can write on a waxed sign.", "wax target block", |c| {
+        let on = !c.tag("off");
+        for b in c.blocks(0) {
+            if let Some(s) = side(c, b) {
+                s.set_waxed(on);
+            }
+        }
+    });
+    t.property("sign [text] colo[u]r", "blocks", COLOR, "The dye of the text of a sign.", "set sign color of target block to blue", |v, c| {
+        let Value::Block(w, p, _) = v else { return None };
+        crate::text::color(&side(c, (*w, *p))?.color().replace('_', " ")).map(Value::Color)
+    })
+    .settable(COLOR, |v, new, c| {
+        if let (Value::Block(w, p, _), Some(Value::Color(rgb))) = (v, new) {
+            if let Some(s) = side(c, (*w, *p)) {
+                s.set_color(&crate::text::color_name(*rgb).replace(' ', "_"));
+            }
+        }
+    });
+}
+
 pub fn rows(t: &mut Table) {
     places(t);
     blocks(t);
+    signs(t);
     worlds(t);
     effects(t);
     vector_rows(t);
@@ -159,6 +278,8 @@ fn moved(c: &mut C, v: &Value, l: Location) {
 }
 
 fn blocks(t: &mut Table) {
+    t.group("Blocks");
+    t.expression(&["[(all [[of] the]|the)] drops of %blocks% [(using|with) %-item%]", "%blocks%'[s] drops [(using|with) %-item%]"], ITEM, Many::Many, "What a block would drop, with a tool or the bare hand.", "give player drops of target block using diamond pickaxe", loot);
     t.group("Blocks");
     t.expression(&["[(all [[of] the]|the)] blocks (up:above|down:(below|under)) %location%"], BLOCK, Many::Many, "All blocks up to the sky or down to the bottom of the world.", "loop blocks above player:\n    if loop-block is not air:\n        send \"There is a roof\"\n        stop loop", |c| {
         let Some(l) = c.location(0) else { return vec![] };

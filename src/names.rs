@@ -347,11 +347,9 @@ pub fn distance(a: &str, b: &str) -> usize {
     last[b.len()]
 }
 
-/// The names for tests, which have no server to ask.
 #[cfg(test)]
-pub fn load_for_tests() {
-    load(|k| {
-        let registry = match k {
+pub fn registry_of(k: NameKind) -> &'static str {
+    match k {
             NameKind::Item => "item",
             NameKind::Block => "block",
             NameKind::Entity => "entity_type",
@@ -361,8 +359,13 @@ pub fn load_for_tests() {
             NameKind::Enchantment => "enchantment",
             NameKind::Biome => "worldgen/biome",
             NameKind::DamageType => "damage_type",
-        };
-        gourd_data::registry(registry).iter().map(|s| s.to_string()).collect()
+        }
+}
+/// The names for tests, which have no server to ask.
+#[cfg(test)]
+pub fn load_for_tests() {
+    load(|k| {
+        gourd_data::registry(registry_of(k)).iter().map(|s| s.to_string()).collect()
     });
 }
 

@@ -6,6 +6,7 @@ use crate::syntax::{Many, Mode, Table};
 use crate::text::{from_game, out, uncolored};
 use crate::types::*;
 use crate::value::{Inv, ItemValue, Value, enchantments, with_enchantments};
+use crate::tags::{self, Origin};
 use gourd_plugin::Item;
 use serde_json::json;
 
@@ -228,8 +229,89 @@ pub fn rows(t: &mut Table) {
         c.items(0).iter().flat_map(|i| i.kinds.iter().map(|k| ItemValue::of(k)).collect::<Vec<_>>()).collect::<Vec<_>>()
     });
 
+    t.property("max[imum] (durability|damage)", "items", NUM, "How much use an item lasts, 0 if it never breaks.", "send \"%max durability of player's tool%\"", |v, _| v.item().map(|i| i.item.max_durability()));
+    t.property("[remaining] durability", "items", NUM, "How much use is left in an item.", "if durability of player's tool < 10:\n    send \"Careful!\"", |v, _| v.item().map(|i| i.item.max_durability() - i.item.used_durability())).settable(NUM, |v, new, c| {
+        let Some(i) = v.item() else { return };
+        let max = i.item.max_durability();
+        let n = new.and_then(Value::num).map_or(max, |n| n as i32).clamp(0, max);
+        for old in raw(c, 0) {
+            if let Some(i) = old.item().filter(|x| x.item == i.item) {
+                store(c, &old, edit(&i, |i| i.damage(max - n)));
+            }
+        }
+    });
+    t.property("max[imum] stack[( |-)size]", "items", NUM, "How many of an item fit in a slot.", "send \"%max stack size of egg%\"", |v, _| v.item().map(|i| i.item.max_stack()));
+    t.check(&["%items% {is} stackable"], "Do several fit in one slot?", "if player's tool is stackable:\n    send \"Yes\"", |v, _| v.item().is_some_and(|i| i.item.max_stack() > 1));
+
+    t.group("Tags");
+    fn origin(c: &C) -> (Option<&'static str>, Origin) {
+        let kind = tags::KINDS.iter().map(|k| k.0).find(|k| c.tag(k));
+        (kind, if c.tag("own") { Origin::Script } else if c.tag("game") { Origin::Game } else { Origin::Any })
+    }
+    t.expression(
+        &["[(game:(minecraft|vanilla|datapack|paper)|own:(custom|skript))] [(item:item|block:block|entity:entity [type])] tag[s] %texts%"],
+        TAG,
+        Many::As(0),
+        "A group of items, blocks or mobs that the game or a script knows, such as `\"logs\"`, `\"swords\"` or `\"skeletons\"`.",
+        "if player's tool is tagged with item tag \"swords\":\n    send \"Careful with that\"",
+        |c| {
+            let (kind, from) = origin(c);
+            c.texts(0).iter().filter_map(|t| tags::find(t, kind, from)).collect::<Vec<_>>()
+        },
+    );
+    t.expression(
+        &["[(all [[of] the]|the)] [(game:(minecraft|vanilla|datapack|paper)|own:(custom|skript))] [(item:item|block:block|entity:entity [type])] tags of %item/entity/entitytype%", "%item/entity/entitytype%'[s] [(game:(minecraft|vanilla|datapack|paper)|own:(custom|skript))] [(item:item|block:block|entity:entity [type])] tags"],
+        TAG,
+        Many::Many,
+        "All groups something is in.",
+        "send \"%tags of player's tool%\"",
+        |c| {
+            let (kind, from) = origin(c);
+            let Some(v) = c.one(0) else { return vec![] };
+            tags::all(kind, from).into_iter().filter(|t| matches!(t, Value::Word(_, w) if tags::has(w, &v))).collect()
+        },
+    );
+    t.expression(
+        &["[(all [[of] the]|the)] [(game:(minecraft|vanilla|datapack|paper)|own:(custom|skript))] (item:item|block:block|entity:entity [type]) tags", "(all [[of] the]|the) [(game:(minecraft|vanilla|datapack|paper)|own:(custom|skript))] tags"],
+        TAG,
+        Many::Many,
+        "All groups there are.",
+        "loop all block tags:\n    send \"%loop-value%\"",
+        |c| {
+            let (kind, from) = origin(c);
+            tags::all(kind, from)
+        },
+    );
+    t.expression(&["[the] tag (contents|values) of %minecrafttag%", "%minecrafttag%'[s] tag (contents|values)"], ITEM | KIND, Many::Many, "What is in a group.", "give player random element out of tag contents of tag \"swords\"", |c| match c.one(0) {
+        Some(Value::Word(_, w)) => tags::values(&w),
+        _ => vec![],
+    });
+    t.expression(&["[the] [namespace[d]] key[s] of %minecrafttags%", "%minecrafttags%'[s] [namespace[d]] key[s]"], TEXT, Many::As(0), "The full name of a tag, such as `minecraft:logs`.", "send key of tag \"logs\"", |c| c.vals(0).iter().map(|v| v.show()).collect::<Vec<_>>());
+    t.check(&["%items/entities/entitytypes% {is} tagged (as|with) %minecrafttags/texts%"], "Is it in the group?", "on right click:\n    if block is tagged with \"logs\":\n        send \"Wood\"", |v, c| {
+        let (list, or) = (c.vals(1), c.is_or(1));
+        let mut fits = |t: &Value| match t {
+            Value::Word(_, w) => tags::has(w, v),
+            t => tags::KINDS.iter().filter_map(|k| tags::find(&t.show(), Some(k.0), Origin::Any)).any(|t| matches!(&t, Value::Word(_, w) if tags::has(w, v))),
+        };
+        !list.is_empty() && if or { list.iter().any(&mut fits) } else { list.iter().all(&mut fits) }
+    });
+    t.effect(
+        &["register [a[n]] [custom] (item:item|block:block|entity:entity [type]) tag named %text% (containing|using) %entitytypes/items%"],
+        "Makes a group of your own. Its full name begins with `skript:`; it is gone when the server stops.",
+        "on load:\n    register an item tag named \"money\" containing gold ingot and emerald",
+        |c| {
+            let kind = tags::KINDS.iter().map(|k| k.0).find(|k| c.tag(k))?;
+            let name = c.text(0)?;
+            let what: Vec<Value> = c.meanings(1).into_iter().filter_map(|m| m.into_iter().find(|v| matches!(v, Value::Kind(_)) == (kind == "entity"))).collect();
+            if !tags::register(kind, &name, &what) {
+                crate::server::unknown("name of a tag (use letters, digits and /._-)", &name);
+            }
+            Some(())
+        },
+    );
+
     t.group("Inventories and menus");
-    t.expression(&["[the] inventor(y|ies) of %players%", "%players%'[s] inventor(y|ies)"], INV, Many::As(0), "What a player carries.", "clear player's inventory", |c| c.players(0).into_iter().map(|p| Value::Inv(Inv::Player(p))).collect::<Vec<_>>());
+    t.property("ender[ ]chest[s] [inventory]", "players", INV, "What is in the ender chest of a player.", "add 5 diamonds to player's ender chest", |v, _| if let Value::Player(p) = v { Some(Value::Inv(Inv::World(p.ender_chest()))) } else { None });
     t.expression(
         &["[a] [new] chest inventory (named|with name) %text% [with %-number% row[s]]", "[a] [new] chest inventory with %number% row[s] [(named|with name) %-text%]", "[a] [new] chest inventory", "[a] [virtual] chest [inventory] (with size %-number%|with %-number% rows) (named|with name) %text%"],
         INV,
@@ -253,13 +335,14 @@ pub fn rows(t: &mut Table) {
     })
     .with_body("menu");
     t.expression(&["[the] last (created|made) menu"], INV, Many::One, "The newest menu.", "open last created menu to player", |_| last("menu"));
-    t.effect(&["(open|show) %inventory% (to|for) %players%", "(open|show) %players% %inventory%"], "Opens a menu for players.", "open {_menu} to player", |c| {
+    t.effect(&["(open|show) %inventory% (to|for) %players%", "(open|show) %players% %inventory%"], "Opens a menu or a chest for players, from any distance. An ender chest opens only for its owner.", "open {_menu} to player", |c| {
         let (i, p) = if c.pattern() == 0 { (0, 1) } else { (1, 0) };
-        let Some(Inv::Menu(m)) = c.inventory(i) else {
-            crate::server::unknown("inventory that can be opened", "a player's inventory");
-            return None;
-        };
-        c.players(p).into_iter().for_each(|p| menus::open(&m, p));
+        let to = c.players(p);
+        match c.inventory(i)? {
+            Inv::Menu(m) => to.into_iter().for_each(|p| menus::open(&m, p)),
+            Inv::World(chest) => to.iter().for_each(|p| p.open_container(chest)),
+            Inv::Player(_) => crate::server::unknown("inventory that can be opened", "a player's inventory"),
+        }
         Some(())
     });
     t.effect(&["close [the] inventory [view] (to|of|for) %players%", "close %players%'[s] inventory [view]", "close [the] inventory [view]"], "Closes what a player looks at.", "close player's inventory", |c| {
@@ -273,12 +356,20 @@ pub fn rows(t: &mut Table) {
     });
     t.expression(&["[the] first empty slot of %inventory/player%", "%inventory/player%'[s] first empty slot"], SLOT, Many::One, "The first free place.", "set first empty slot of {_menu} to stone", |c| {
         let i = c.inventory(0)?;
-        let n = (0..i.size().min(36)).find(|n| i.get(*n).is_none_or(|x| x.is_empty()))?;
+        let n = {
+            let filled = i.filled();
+            (0..room(&i)).find(|n| !filled.iter().any(|f| f.0 == *n))?
+        };
         Some(Value::Slot(i, n))
     });
-    t.expression(&["[the] (current|open|top) inventory [of %players%]", "%players%'[s] (current|open|top) inventory"], INV, Many::As(0), "The menu a player looks at.", "if player's current inventory is {-shop}:\n    close player's inventory", |c| c.players(0).into_iter().filter_map(menus::current).map(|m| Value::Inv(Inv::Menu(m))).collect::<Vec<_>>());
-    t.expression(&["[all [[of] the]] items ([with]in|of|contained in) %inventories%"], SLOT, Many::Many, "Every filled slot.", "loop items in player's inventory:\n    send \"%loop-value%\"", |c| {
-        c.vals(0).iter().filter_map(|v| if let Value::Inv(i) = v { Some(i.clone()) } else { None }).flat_map(|i| (0..i.size()).filter(|n| i.get(*n).is_some_and(|x| !x.is_empty())).map(|n| Value::Slot(i.clone(), n)).collect::<Vec<_>>()).collect::<Vec<_>>()
+    t.expression(&["[the] (current|open|top) inventory [of %players%]", "%players%'[s] (current|open|top) inventory"], INV, Many::As(0), "The menu or chest a player looks at.", "if player's current inventory is {-shop}:\n    close player's inventory", |c| c.players(0).into_iter().filter_map(|p| menus::current(p).map(Inv::Menu).or_else(|| p.opened_container().map(Inv::World)).map(Value::Inv)).collect::<Vec<_>>());
+    t.expression(&["[all [[of] the]] %*items% ([with]in|contained in) [[the] inventor(y|ies)] %inventories%"], SLOT, Many::Many, "The slots that have some kind of item.", "loop all diamonds in player's inventory:\n    set loop-slot to dirt", |c| {
+        let what = c.items(0);
+        let inv: Vec<Inv> = c.vals(1).iter().filter_map(|v| if let Value::Inv(i) = v { Some(i.clone()) } else { None }).collect();
+        inv.iter().flat_map(|i| i.filled().into_iter().filter(|(_, x)| what.iter().any(|w| w.matches(x))).map(|(n, _)| Value::Slot(i.clone(), n)).collect::<Vec<_>>()).collect::<Vec<_>>()
+    });
+    t.expression(&["[all [[of] the]] items ([with]in|of|contained in) [[the] inventor(y|ies)] %inventories%"], SLOT, Many::Many, "Every filled slot.", "loop items in player's inventory:\n    send \"%loop-value%\"", |c| {
+        c.vals(0).iter().filter_map(|v| if let Value::Inv(i) = v { Some(i.clone()) } else { None }).flat_map(|i| i.filled().into_iter().map(|(n, _)| Value::Slot(i.clone(), n)).collect::<Vec<_>>()).collect::<Vec<_>>()
     });
     t.expression(&["[the] (amount|number|count) of %items% (in|of) %inventory/player%"], NUM, Many::One, "How many of an item someone has.", "if amount of diamonds in player's inventory >= 10:\n    send \"Rich\"", |c| {
         let i = c.inventory(1)?;
@@ -287,19 +378,19 @@ pub fn rows(t: &mut Table) {
     t.expression(&["[the] number of rows of %inventory%", "[the] (amount of rows|rows|row count) of %inventory%"], NUM, Many::One, "How many rows a menu has.", "send rows of {_menu}", |c| c.inventory(0).map(|i| i.size() / 9));
     t.expression(&["[the] viewers of %inventory%", "%inventory%'[s] viewers"], PLAYER, Many::Many, "Who looks at a menu.", "loop viewers of {-shop}:\n    send \"Sale!\" to loop-value", |c| match c.inventory(0) {
         Some(Inv::Menu(m)) => m.viewers.borrow().clone(),
+        Some(Inv::World(chest)) => gourd_plugin::players().into_iter().filter(|p| p.opened_container() == Some(chest)).collect(),
         _ => vec![],
     });
+    // after those above, so that "items in {_block}'s inventory" is about the block
+    t.expression(&["[the] inventor(y|ies) of %players/blocks%", "%players/blocks%'[s] inventor(y|ies)"], INV, Many::As(0), "What a player carries, or what is in a chest, barrel, furnace, hopper and so on.", "on right click on chest:\n    add diamond to inventory of event-block", |c| c.vals(0).iter().filter_map(|v| v.to(INV)).collect::<Vec<_>>());
     t.condition(&["%inventory/player% (can hold|{has} [enough] (space|room) (for|to hold)) %items%", "%inventory/player% not:(can't|cannot|can not) hold %items%"], "Is there room?", "if player's inventory has space for 5 diamonds:\n    give player 5 diamonds", |c| {
         let Some(i) = c.inventory(0) else { return false };
+        let (room, filled) = (room(&i), i.filled());
+        let filled: Vec<_> = filled.iter().filter(|f| f.0 < room).collect();
         c.items(1).iter().all(|w| {
-            let mut left = w.item.amount();
-            for n in 0..i.size().min(36) {
-                match i.get(n) {
-                    Some(x) if !x.is_empty() => left -= if w.matches(&x) { (64 - x.amount()).max(0) } else { 0 },
-                    _ => left -= 64,
-                }
-            }
-            left <= 0
+            let max = w.item.max_stack().max(1);
+            let there: i32 = filled.iter().filter(|f| w.matches(&f.1)).map(|f| (max - f.1.amount()).max(0)).sum();
+            there + (room - filled.len()) as i32 * max >= w.item.amount()
         })
     });
     t.effect(&["drop %items% [%-direction% %locations%] [without velocity]"], "Lets items lie on the ground.", "drop 3 diamonds at player", |c| {
@@ -314,6 +405,10 @@ pub fn rows(t: &mut Table) {
     });
 }
 
+/// How many slots things can be put into; armour doesn't count.
+fn room(i: &Inv) -> usize {
+    if matches!(i, Inv::Player(_)) { 36 } else { i.size() }
+}
 fn name_of(v: &Value) -> Option<Value> {
     Some(match v {
         Value::Item(_) | Value::Slot(..) => from_game(v.item()?.item.custom_name()?).into(),

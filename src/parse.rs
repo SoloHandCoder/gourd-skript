@@ -277,6 +277,7 @@ pub fn is_many(e: &Expr) -> bool {
         Expr::Var(v) => v.list,
         Expr::Call(def, call) => match def.many {
             Many::One => false,
+            Many::Unknown => true,
             Many::Many => true,
             Many::As(n) => call.args.get(n).is_some_and(|a| a.as_ref().is_some_and(|a| is_many(a))),
         },
@@ -531,6 +532,13 @@ impl<'a> Parser<'a> {
         if let Some(e) = self.special(s, want) {
             return Some(e);
         }
+        // "zombie" is the kind and not all zombies, where both fit
+        if want != ANY && want.has(types::KIND) && want.has(types::ENTITY) {
+            let kinds = literals(s, types::KIND);
+            if !kinds.is_empty() {
+                return Some(Rc::new(Expr::Lit(kinds)));
+            }
+        }
         let input = Input::new(s.into());
         let low = s.to_lowercase();
         for (row, pattern) in self.table.find_expressions(&low) {
@@ -636,7 +644,8 @@ impl<'a> Parser<'a> {
         let mut plain = String::new();
         for (inside, t) in parts {
             if inside {
-                let Some(e) = self.expr(&t, ANY) else {
+                // quotes inside may be doubled, as in the rest of the text
+                let Some(e) = self.expr(&t, ANY).or_else(|| t.contains("\"\"").then(|| self.expr(&t.replace("\"\"", "\""), ANY))?) else {
                     self.wrong(900, || format!("I don't understand %{}% in the text", short(&t)));
                     return None;
                 };
@@ -1020,7 +1029,7 @@ impl<'a> Parser<'a> {
     }
     fn aim(ops: &mut [(Op, u32)], at: usize, to: usize) {
         match &mut ops[at].0 {
-            Op::Unless(_, t) | Op::Jump(t) | Op::Loop(_, t, ..) | Op::Times(_, t) => *t = to,
+            Op::Unless(_, t) | Op::Jump(t) | Op::Loop(_, t, ..) | Op::Times(_, t) | Op::Later(_, t) => *t = to,
             _ => {}
         }
     }
@@ -1147,7 +1156,7 @@ impl<'a> Parser<'a> {
         let new_ty = new.map(ty_of);
         match target {
             Expr::Var(v) => {
-                if mode == Mode::Set && !v.list && new.is_some_and(is_many) {
+                if mode == Mode::Set && !v.list && new.is_some_and(|n| is_many(n) && !matches!(n, Expr::Call(d, _) if d.many == Many::Unknown)) {
                     return Err("one variable can't hold several values; use a list such as {name::*}".into());
                 }
                 Ok(())
@@ -1223,6 +1232,10 @@ impl<'a> Parser<'a> {
         for (row, pattern) in self.table.find_sections(&low) {
             let def = &self.table.sections[row];
             let Some(call) = self.row(&def.row, pattern, &input) else { continue };
+            // `loop all diamonds in player's inventory` has the same words
+            if def.section == Section::ForEach && n.text.starts_with("loop") && !matches!(call.args.first(), Some(Some(a)) if matches!(**a, Expr::Var(_))) {
+                continue;
+            }
             match def.section {
                 Section::If | Section::IfAll | Section::IfAny => return self.if_chain(nodes, at, ops),
                 Section::ElseIf | Section::ElseIfAll | Section::ElseIfAny | Section::Else | Section::Then => {
@@ -1237,6 +1250,12 @@ impl<'a> Parser<'a> {
         }
         for (row, pattern) in self.table.find_effects(&low) {
             let def = &self.table.effects[row];
+            if matches!(def.effect, Effect::Wait) {
+                if let Some(call) = self.row(&def.row, pattern, &input) {
+                    self.later(call, n, ops);
+                    return at + 1;
+                }
+            }
             let Some(last) = def.body else { continue };
             let Some(call) = self.row(&def.row, pattern, &input) else { continue };
             self.effect(def, call, &n.text, ops);
@@ -1260,6 +1279,20 @@ impl<'a> Parser<'a> {
         }
         // a condition with a colon is an if
         self.if_chain(nodes, at, ops)
+    }
+    /// `wait 5 seconds:`. The lines below run on their own, so they can't leave the loops around or give something back.
+    fn later(&mut self, mut call: Call, n: &Node, ops: &mut Vec<(Op, u32)>) {
+        let Some(time) = call.args.first_mut().and_then(Option::take) else { return };
+        let start = self.push(ops, Op::Later(time, Self::LATER));
+        let (scopes, waited, returns) = (std::mem::take(&mut self.scopes), self.waited, self.returns.take());
+        self.waited = true;
+        let fails = self.block(&n.children, ops);
+        (self.scopes, self.waited, self.returns) = (scopes, waited, returns);
+        self.line = n.line;
+        let stop = self.push(ops, Op::Stop);
+        fails.into_iter().for_each(|f| Self::aim(ops, f, stop));
+        let end = ops.len();
+        Self::aim(ops, start, end);
     }
     fn if_chain(&mut self, nodes: &[Node], mut at: usize, ops: &mut Vec<(Op, u32)>) -> usize {
         let mut ends = vec![];

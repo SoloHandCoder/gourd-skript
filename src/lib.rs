@@ -18,6 +18,7 @@ mod server;
 mod state;
 mod syntax;
 mod table;
+mod tags;
 mod text;
 mod types;
 mod value;

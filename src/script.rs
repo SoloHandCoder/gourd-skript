@@ -41,7 +41,7 @@ pub struct Trigger {
     pub code: Rc<Code>,
 }
 /// A part of what comes after the name of a command.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Arg {
     Word(String),
     /// Number of the argument, type, name for a local variable, what the user sees.
@@ -53,19 +53,28 @@ pub struct Command {
     pub name: String,
     pub aliases: Vec<String>,
     pub description: String,
-    pub args: Vec<Arg>,
-    pub defaults: Vec<Option<Rc<Expr>>>,
-    pub usage: Vec<Part>,
-    pub permission: Option<String>,
-    pub permission_message: Option<Vec<Part>>,
-    pub players: bool,
-    pub console: bool,
+    /// The command itself and its subcommands; those that fit more exactly come first.
+    pub forms: Vec<Form>,
+}
+type Words = Rc<[Part]>;
+/// What can stand after the name of a command, and what happens then.
+#[derive(Clone)]
+pub struct Form {
+    pub args: Rc<[Arg]>,
+    defaults: Vec<Option<Rc<Expr>>>,
+    usage: Words,
+    permission: Option<String>,
+    permission_message: Option<Words>,
+    players: bool,
+    console: bool,
     /// Milliseconds.
-    pub cooldown: Option<i64>,
-    pub cooldown_message: Option<Vec<Part>>,
-    pub cooldown_bypass: Option<String>,
-    pub code: Rc<Code>,
-    used: RefCell<HashMap<String, i64>>,
+    cooldown: Option<i64>,
+    cooldown_message: Option<Words>,
+    cooldown_bypass: Option<String>,
+    /// Subcommands without a cooldown of their own share it.
+    used: Rc<RefCell<HashMap<String, i64>>>,
+    code: Rc<Code>,
+    suggestions: Option<Rc<Code>>,
 }
 #[derive(Default)]
 pub struct Script {
@@ -168,8 +177,8 @@ pub fn signature_of(f: &FunctionDef) -> Result<Signature, String> {
     Ok(Signature { name: f.name.into(), parameters: parameters(f.parameters, &mut p)?, returns: Some((f.ty, f.many)), script: "".into() })
 }
 
-/// Reads `<player> [<number=5>] [on|off]`.
-fn command_args(s: &str, p: &mut Parser) -> Result<(Vec<Arg>, Vec<Option<Rc<Expr>>>), String> {
+/// Reads `<player> [<number=5>] [on|off]`. `defaults` are those of arguments before.
+fn command_args(s: &str, defaults: Vec<Option<Rc<Expr>>>, p: &mut Parser) -> Result<(Vec<Arg>, Vec<Option<Rc<Expr>>>), String> {
     struct Reader<'a, 'b, 'c> {
         rest: &'a str,
         defaults: Vec<Option<Rc<Expr>>>,
@@ -244,7 +253,7 @@ fn command_args(s: &str, p: &mut Parser) -> Result<(Vec<Arg>, Vec<Option<Rc<Expr
             Ok(Arg::Value { at: self.defaults.len() - 1, ty, many, type_name, name })
         }
     }
-    let mut r = Reader { rest: s, defaults: vec![], parser: p, depth: 0 };
+    let mut r = Reader { rest: s, defaults, parser: p, depth: 0 };
     let args = r.sequence()?;
     if !r.rest.is_empty() {
         return Err(format!("a bracket is alone near \"{}\"", r.rest));
@@ -315,127 +324,247 @@ fn arg_value(words: &[&str], ty: Ty, many: bool, type_name: &str) -> Result<Vals
         None => Err(format!("\"{text}\" isn't {} {type_name}", if type_name.starts_with(['a', 'e', 'i', 'o', 'u']) { "an" } else { "a" })),
     }
 }
-impl Command {
-    /// Fits what was typed to the arguments. The error is for the player; without text it is the usage.
-    pub fn read(&self, typed: &str) -> Result<Vec<Option<Vals>>, Option<String>> {
-        struct Reader<'a> {
-            words: Vec<&'a str>,
-            /// The mistake that was furthest to the right.
-            mistake: Option<(usize, String)>,
-            steps: u32,
+type Args = Vec<Option<Vals>>;
+struct Reader<'a> {
+    words: Vec<&'a str>,
+    /// The mistake that was furthest to the right.
+    mistake: Option<(usize, String)>,
+    steps: u32,
+    /// For suggestions: what could stand after the words. Otherwise everything must fit.
+    open: Option<Vec<Open>>,
+}
+/// Something that could be typed next.
+enum Open {
+    Word(String),
+    /// Number of the argument, how many words of it are there already, and the arguments before.
+    Value(usize, usize, Args),
+}
+type Next<'n> = &'n mut dyn FnMut(&mut Reader, usize, &mut Args) -> bool;
+impl Reader<'_> {
+    fn go(&mut self, args: &[Arg], at: usize, out: &mut Args, next: Next) -> bool {
+        self.steps += 1;
+        if self.steps > 3000 {
+            return false;
         }
-        type Next<'n> = &'n mut dyn FnMut(&mut Reader, usize, &mut Vec<Option<Vals>>) -> bool;
-        impl Reader<'_> {
-            fn go(&mut self, args: &[Arg], at: usize, out: &mut Vec<Option<Vals>>, next: Next) -> bool {
-                self.steps += 1;
-                if self.steps > 3000 {
-                    return false;
+        let Some((first, rest)) = args.split_first() else { return next(self, at, out) };
+        match first {
+            Arg::Word(w) => {
+                if let Some(open) = self.open.as_mut().filter(|_| at == self.words.len()) {
+                    open.push(Open::Word(w.clone()));
                 }
-                let Some((first, rest)) = args.split_first() else { return next(self, at, out) };
-                match first {
-                    Arg::Word(w) => self.words.get(at).is_some_and(|x| x.eq_ignore_ascii_case(w)) && self.go(rest, at + 1, out, next),
-                    Arg::Optional(inner) => {
-                        self.go(inner, at, out, &mut |r, at, out| r.go(rest, at, out, next)) || self.go(rest, at, out, next)
-                    }
-                    Arg::Choice(all) => all.iter().any(|a| self.go(a, at, out, &mut |r, at, out| r.go(rest, at, out, next))),
-                    Arg::Value { at: n, ty, many, type_name, .. } => {
-                        // text takes as much as it can
-                        let longest = self.words.len().saturating_sub(at);
-                        let mut lengths: Vec<usize> = (1..=longest).collect();
-                        if ty.has(types::TEXT) && rest.is_empty() {
-                            lengths.reverse();
+                self.words.get(at).is_some_and(|x| x.eq_ignore_ascii_case(w)) && self.go(rest, at + 1, out, next)
+            }
+            Arg::Optional(inner) => self.go(inner, at, out, &mut |r, at, out| r.go(rest, at, out, next)) || self.go(rest, at, out, next),
+            Arg::Choice(all) => all.iter().any(|a| self.go(a, at, out, &mut |r, at, out| r.go(rest, at, out, next))),
+            Arg::Value { at: n, ty, many, type_name, .. } => {
+                let longest = self.words.len().saturating_sub(at);
+                if let Some(open) = &mut self.open {
+                    open.push(Open::Value(*n, longest, out.clone()));
+                }
+                let mut lengths: Vec<usize> = (1..=longest).collect();
+                // text takes as much as it can
+                if ty.has(types::TEXT) && rest.is_empty() {
+                    lengths.reverse();
+                }
+                for l in lengths {
+                    match arg_value(&self.words[at..at + l], *ty, *many, type_name) {
+                        Ok(v) => {
+                            let old = out[*n].replace(v);
+                            if self.go(rest, at + l, out, next) {
+                                return true;
+                            }
+                            out[*n] = old;
                         }
-                        for l in lengths {
-                            match arg_value(&self.words[at..at + l], *ty, *many, type_name) {
-                                Ok(v) => {
-                                    let old = out[*n].replace(v);
-                                    if self.go(rest, at + l, out, next) {
-                                        return true;
-                                    }
-                                    out[*n] = old;
-                                }
-                                Err(e) => {
-                                    if l == 1 && self.mistake.as_ref().is_none_or(|m| at >= m.0) {
-                                        self.mistake = Some((at, e));
-                                    }
-                                }
+                        Err(e) => {
+                            if l == 1 && self.mistake.as_ref().is_none_or(|m| at >= m.0) {
+                                self.mistake = Some((at, e));
                             }
                         }
-                        false
                     }
                 }
+                false
             }
         }
+    }
+}
+fn message(code: &Rc<Code>, parts: &[Part], event: &Rc<Event>) -> String {
+    crate::text::out(&Run::new(code, event.clone()).text(parts))
+}
+impl Form {
+    /// Fits what was typed to the arguments, or tells the mistake and the number of its word.
+    fn read(&self, typed: &str) -> Result<Args, Option<(usize, String)>> {
         let words: Vec<&str> = typed.split_whitespace().collect();
         let count = words.len();
         let mut out = vec![None; self.defaults.len()];
-        let mut r = Reader { words, mistake: None, steps: 0 };
-        if r.go(&self.args, 0, &mut out, &mut |_, at, _| at == count) { Ok(out) } else { Err(r.mistake.map(|m| m.1)) }
+        let mut r = Reader { words, mistake: None, steps: 0, open: None };
+        if r.go(&self.args, 0, &mut out, &mut |_, at, _| at == count) { Ok(out) } else { Err(r.mistake) }
     }
-    fn message(&self, parts: &[Part], event: &Rc<Event>) -> String {
-        crate::text::out(&Run::new(&self.code, event.clone()).text(parts))
+    fn may(&self, player: Option<gourd_plugin::Player>) -> bool {
+        self.permission.as_ref().is_none_or(|p| player.is_none_or(|x| crate::server::may(x, p)))
     }
+    /// Small numbers fit more exactly.
+    fn rank(&self) -> Vec<u8> {
+        let one = |a: &Arg| match a {
+            Arg::Word(_) => 0,
+            Arg::Choice(_) => 1,
+            Arg::Value { .. } => 2,
+            Arg::Optional(_) => 3,
+        };
+        self.args.iter().map(one).chain([4]).collect()
+    }
+}
+fn all_values<'a>(args: &'a [Arg], out: &mut Vec<&'a Arg>) {
+    for a in args {
+        match a {
+            Arg::Value { .. } => out.push(a),
+            Arg::Optional(a) => all_values(a, out),
+            Arg::Choice(all) => all.iter().for_each(|a| all_values(a, out)),
+            Arg::Word(_) => {}
+        }
+    }
+}
+/// The arguments as local variables, for those that have a name.
+fn locals(form: &Form, event: &Event, run: &mut Run) {
+    let mut all = vec![];
+    all_values(&form.args, &mut all);
+    for a in all {
+        if let Arg::Value { at, many, name: Some(name), .. } = a {
+            let v = event.args[*at].clone();
+            if *many { run.locals.add(name, v) } else { run.locals.set(name, v.into_iter().next()) }
+        }
+    }
+}
+impl Command {
     /// Someone typed the command. Gives an answer if something was wrong.
     pub fn run(&self, player: Option<gourd_plugin::Player>, typed: &str, label: &str) -> Option<String> {
         let who = player.map_or(Value::Console, Value::Player);
         let mut event = Event::new(Table::all().command?).with("sender", who).with("player", player).with("command", format!("{label} {typed}").trim());
         event = event.with("label", label);
-        if let Some(p) = &self.permission {
-            if player.is_some_and(|x| !crate::server::may(x, p)) {
-                let event = Rc::new(event);
-                return Some(self.permission_message.as_ref().map_or_else(|| "&cYou don't have permission to use this command.".into(), |m| self.message(m, &event)));
+        let allowed: Vec<&Form> = self.forms.iter().filter(|f| f.may(player)).collect();
+        let denied = |f: &Form, event: Event| {
+            Some(f.permission_message.as_ref().map_or_else(|| "&cYou don't have permission to use this command.".into(), |m| message(&f.code, m, &Rc::new(event))))
+        };
+        if allowed.is_empty() {
+            return denied(self.forms.last()?, event);
+        }
+        let mut mistake = None;
+        let mut found = None;
+        for f in &self.forms {
+            match f.read(typed) {
+                Ok(a) => {
+                    found = Some((f, a));
+                    break;
+                }
+                Err(e) if f.may(player) && e.as_ref().map(|e| e.0) > mistake.as_ref().map(|m: &(usize, String)| m.0) => mistake = e,
+                Err(_) => {}
             }
         }
-        if player.is_some() && !self.players {
+        let Some((form, args)) = found else {
+            let event = Rc::new(event);
+            let mut out = mistake.map(|e| format!("&c{}\n", e.1)).unwrap_or_default();
+            out += "&cHow to use it: &r";
+            let usage: Vec<String> = allowed.iter().map(|f| message(&f.code, &f.usage, &event)).collect();
+            out += &usage.join("\n");
+            return Some(out);
+        };
+        if !form.may(player) {
+            return denied(form, event);
+        }
+        if player.is_some() && !form.players {
             return Some("&cOnly the console can use this command.".into());
         }
-        if player.is_none() && !self.console {
+        if player.is_none() && !form.console {
             return Some("&cOnly players can use this command.".into());
         }
-        let args = match self.read(typed) {
-            Ok(a) => a,
-            Err(e) => {
-                let event = Rc::new(event);
-                let mut out = e.map(|e| format!("&c{e}\n")).unwrap_or_default();
-                out += &format!("&cHow to use it: &r{}", self.message(&self.usage, &event));
-                return Some(out);
-            }
-        };
         // the first event has no arguments yet; defaults may ask for the player
         let first = Rc::new(event);
-        let mut run = Run::new(&self.code, first.clone());
-        let args: Vec<Vals> = args.into_iter().zip(&self.defaults).map(|(a, d)| a.or_else(|| d.as_ref().map(|d| run.eval(d))).unwrap_or_default()).collect();
-        let event = Event { def: first.def, vals: first.vals.clone(), cancelled: Cell::new(false), args };
-        if let (Some(cooldown), Some(p)) = (self.cooldown, player) {
+        let mut run = Run::new(&form.code, first.clone());
+        let args: Vec<Vals> = args.into_iter().zip(&form.defaults).map(|(a, d)| a.or_else(|| d.as_ref().map(|d| run.eval(d))).unwrap_or_default()).collect();
+        let mut event = Event::new(first.def);
+        (event.vals, event.args) = (first.vals.clone(), args);
+        if let (Some(cooldown), Some(p)) = (form.cooldown, player) {
             let key = value::entity_uuid(p.into());
             let now = crate::host::unix_ms();
-            let passed = self.used.borrow().get(&key).map(|t| now - t);
-            let free = self.cooldown_bypass.as_ref().is_some_and(|b| crate::server::may(p, b));
+            let passed = form.used.borrow().get(&key).map(|t| now - t);
+            let free = form.cooldown_bypass.as_ref().is_some_and(|b| crate::server::may(p, b));
             if let Some(passed) = passed.filter(|t| *t < cooldown && !free) {
                 let event = Rc::new(event.with("remaining time", Value::Span(cooldown - passed)).with("elapsed time", Value::Span(passed)).with("cooldown time", Value::Span(cooldown)));
                 let left = value::span_text(((cooldown - passed) / 1000).max(1) * 1000);
-                return Some(self.cooldown_message.as_ref().map_or_else(|| format!("&cPlease wait {left} before you use this command again."), |m| self.message(m, &event)));
+                return Some(form.cooldown_message.as_ref().map_or_else(|| format!("&cPlease wait {left} before you use this command again."), |m| message(&form.code, m, &event)));
             }
-            self.used.borrow_mut().insert(key, now);
+            form.used.borrow_mut().insert(key, now);
         }
         let event = Rc::new(event);
-        let mut run = Run::new(&self.code, event.clone());
-        fn locals(args: &[Arg], event: &Event, run: &mut Run) {
-            for a in args {
-                match a {
-                    Arg::Value { at, many, name: Some(name), .. } => {
-                        let v = event.args[*at].clone();
-                        if *many { run.locals.add(name, v) } else { run.locals.set(name, v.into_iter().next()) }
-                    }
-                    Arg::Optional(a) => locals(a, event, run),
-                    Arg::Choice(all) => all.iter().for_each(|a| locals(a, event, run)),
-                    _ => {}
-                }
-            }
-        }
-        locals(&self.args, &event, &mut run);
+        let mut run = Run::new(&form.code, event.clone());
+        locals(form, &event, &mut run);
         run.go();
         None
+    }
+    /// What the last word could become. The server keeps those that begin with what is there already.
+    pub fn suggest(&self, player: Option<gourd_plugin::Player>, typed: &str) -> Vec<String> {
+        let words: Vec<&str> = typed.split(' ').collect();
+        let (last, before) = words.split_last().expect("split gives at least one");
+        let before: Vec<&str> = before.iter().filter(|w| !w.is_empty()).copied().collect();
+        let mut out = vec![];
+        for f in self.forms.iter().filter(|f| f.may(player) && if player.is_some() { f.players } else { f.console }) {
+            let mut r = Reader { words: before.clone(), mistake: None, steps: 0, open: Some(vec![]) };
+            r.go(&f.args, 0, &mut vec![None; f.defaults.len()], &mut |_, _, _| false);
+            let mut open = r.open.unwrap_or_default();
+            open.dedup_by_key(|o| match o {
+                Open::Word(w) => (w.clone(), 0, 0),
+                Open::Value(n, there, _) => (String::new(), *n + 1, *there),
+            });
+            let mut all = vec![];
+            all_values(&f.args, &mut all);
+            for o in open.into_iter().take(20) {
+                let (n, there, args) = match o {
+                    Open::Word(w) => {
+                        out.push(w);
+                        continue;
+                    }
+                    Open::Value(n, there, args) => (n, there, args),
+                };
+                let Some(Arg::Value { ty, type_name, .. }) = all.iter().find(|a| matches!(a, Arg::Value { at, .. } if *at == n)) else { continue };
+                let own = f.suggestions.as_ref().and_then(|code| {
+                    let who = player.map_or(Value::Console, Value::Player);
+                    let mut e = Event::new(Table::all().suggestions?).with("sender", who).with("player", player).with("command", self.name.as_str());
+                    e = e.with("full input", format!("{} {typed}", self.name)).with("current input", *last);
+                    e.args = args.into_iter().map(Option::unwrap_or_default).collect();
+                    let e = Rc::new(e);
+                    let mut run = Run::new(code, e.clone());
+                    locals(f, &e, &mut run);
+                    run.go();
+                    let own = e.suggestions.borrow().iter().find(|s| s.0 == n).map(|s| s.1.clone());
+                    own
+                });
+                let list = own.unwrap_or_else(|| usual(*ty, type_name, player));
+                // words of it that are there already don't come again
+                let start = before[before.len() - there..].iter().map(|w| format!("{w} ")).collect::<String>().to_lowercase();
+                out.extend(list.into_iter().filter(|s| s.to_lowercase().starts_with(&start)).filter_map(|s| s.get(start.len()..).map(str::to_owned)));
+            }
+        }
+        out.retain(|s| !s.trim().is_empty());
+        crate::events::completed(player, &self.name, typed, last, out)
+    }
+}
+/// What is suggested for a type if the script says nothing.
+fn usual(ty: Ty, type_name: &str, player: Option<gourd_plugin::Player>) -> Vec<String> {
+    use gourd_plugin::NameKind;
+    let names = |k| names::all(k).iter().map(|n| n.to_string()).collect();
+    let words = |w: &[&str]| w.iter().map(|w| w.to_string()).collect();
+    match ty {
+        types::PLAYER | types::SENDER if type_name.contains("offline") => value::known_players().iter().map(|p| value::player_name(*p).to_string()).collect(),
+        types::PLAYER | types::SENDER => gourd_plugin::players().iter().filter(|p| player.is_none_or(|me| me.can_see(**p))).map(|p| p.name()).collect(),
+        types::BOOL => words(&["true", "false"]),
+        types::MODE => words(&["survival", "creative", "adventure", "spectator"]),
+        types::WORLD => words(&["world", "world_nether", "world_the_end"]),
+        types::WEATHER => words(&["clear", "rain", "thunder"]),
+        types::ITEM => names(NameKind::Item),
+        types::KIND => names(NameKind::Entity),
+        types::EFFECT => names(NameKind::Effect),
+        types::ENCH => names(NameKind::Enchantment),
+        types::BIOME => names(NameKind::Biome),
+        _ => vec![],
     }
 }
 
@@ -443,7 +572,9 @@ impl Command {
 pub fn cancel_cooldown(command: &str, p: gourd_plugin::Player) {
     let key = value::entity_uuid(p.into());
     for c in scripts().iter().flat_map(|s| s.commands.iter()).filter(|c| c.name == command) {
-        c.used.borrow_mut().remove(&key);
+        for f in &c.forms {
+            f.used.borrow_mut().remove(&key);
+        }
     }
 }
 
@@ -567,7 +698,7 @@ pub fn unload(name: &str) -> Option<Rc<Script>> {
         let i = all.iter().position(|s| &*s.name == name)?;
         Some(all.remove(i))
     })?;
-    let codes = s.triggers.iter().map(|t| &t.code).chain(s.commands.iter().map(|c| &c.code)).chain(s.functions.iter().map(|f| &f.code));
+    let codes = s.triggers.iter().map(|t| &t.code).chain(s.commands.iter().flat_map(|c| &c.forms).flat_map(|f| [&f.code].into_iter().chain(&f.suggestions))).chain(s.functions.iter().map(|f| &f.code));
     codes.for_each(|c| c.gone.set(true));
     FUNCTIONS.with_borrow_mut(|f| f.retain(|_, f| f.script != s.name));
     crate::run::forget_waiting();
@@ -705,31 +836,10 @@ fn command(n: &Node, p: &mut Parser, script: &mut Script) {
     if script.commands.iter().any(|c| c.name == name) || scripts().iter().any(|s| s.name != script.name && s.commands.iter().any(|c| c.name == name)) {
         return p.problem(format!("there is already a command /{name} in a script"), None);
     }
-    p.event = Table::all().command;
-    let (args, defaults) = match command_args(rest, p) {
-        Ok(a) => a,
-        Err(e) => return p.problem(e, Some("a command starts like this: command /pay <player> <number> [<text>]:".into())),
-    };
-    fn infos(args: &[Arg], out: &mut Vec<ArgInfo>) {
-        for a in args {
-            match a {
-                Arg::Value { ty, many, .. } => out.push(ArgInfo { ty: *ty, many: *many }),
-                Arg::Optional(a) => infos(a, out),
-                Arg::Choice(all) => all.iter().for_each(|a| infos(a, out)),
-                Arg::Word(_) => {}
-            }
-        }
-    }
-    infos(&args, &mut p.args);
-    let mut shown = format!("/{name}");
-    usage(&args, &mut shown);
-    let mut c = Command {
-        name: name.clone(),
-        aliases: vec![],
-        description: String::new(),
-        args,
-        defaults,
-        usage: vec![Part::Text(shown.into())],
+    let base = Form {
+        args: Rc::new([]),
+        defaults: vec![],
+        usage: Rc::new([]),
         permission: None,
         permission_message: None,
         players: true,
@@ -737,44 +847,79 @@ fn command(n: &Node, p: &mut Parser, script: &mut Script) {
         cooldown: None,
         cooldown_message: None,
         cooldown_bypass: None,
+        used: Rc::default(),
         code: Rc::new(Code { ops: vec![], script: script.name.clone(), what: "".into(), too_long: Cell::new(0), gone: Cell::new(false) }),
-        used: RefCell::default(),
+        suggestions: None,
     };
-    const ENTRIES: [&str; 12] = [
+    let mut c = Command { name, aliases: vec![], description: String::new(), forms: vec![] };
+    form(n, rest, &base, true, p, script, &mut c);
+    if c.forms.is_empty() {
+        p.start(n.line);
+        return p.problem("this command does nothing", Some("add \"trigger:\" below it, and the code below that".into()));
+    }
+    c.forms.sort_by_key(Form::rank);
+    script.commands.push(Rc::new(c));
+}
+/// Reads a command or subcommand; `rest` is what comes after its name.
+fn form(n: &Node, rest: &str, above: &Form, first: bool, p: &mut Parser, script: &Script, c: &mut Command) {
+    p.event = Table::all().command;
+    let (own, defaults) = match command_args(rest, above.defaults.clone(), p) {
+        Ok(a) => a,
+        Err(e) => return p.problem(e, Some("a command starts like this: command /pay <player> <number> [<text>]:".into())),
+    };
+    let args: Rc<[Arg]> = above.args.iter().cloned().chain(own).collect();
+    let mut shown = format!("/{}", c.name);
+    usage(&args, &mut shown);
+    let mut all = vec![];
+    all_values(&args, &mut all);
+    let infos = || all.iter().filter_map(|a| if let Arg::Value { ty, many, .. } = a { Some(ArgInfo { ty: *ty, many: *many }) } else { None }).collect();
+    p.args = infos();
+    let what = shown.clone();
+    let mut f = Form { args: args.clone(), defaults, usage: [Part::Text(shown.into())].into(), suggestions: None, ..above.clone() };
+    const ENTRIES: [&str; 14] = [
         "trigger", "permission", "permission message", "description", "usage", "aliases", "executable by", "cooldown", "cooldown message", "cooldown bypass",
-        "cooldown storage", "prefix",
+        "cooldown storage", "prefix", "suggestions", "subcommand",
     ];
-    let mut trigger = false;
+    let mut trigger = None;
+    let mut inner = vec![];
     for e in &n.children {
         p.start(e.line);
         let (key, v) = entry(e);
         let text = unquote(v.unwrap_or(""));
+        let words = |p: &mut Parser| p.text(text).map(Words::from);
         match (key.as_str(), v) {
-            ("trigger", None) => {
-                trigger = true;
-                c.code = code(p, &e.children, script, &format!("command /{name}"));
+            ("trigger", None) => trigger = Some(code(p, &e.children, script, &format!("command {what}"))),
+            ("suggestions" | "tab completions", None) => {
+                p.event = Table::all().suggestions;
+                f.suggestions = Some(code(p, &e.children, script, &format!("suggestions of {what}")));
+                p.event = Table::all().command;
             }
-            ("permission", Some(_)) => c.permission = Some(text.to_owned()).filter(|t| !t.is_empty()),
-            ("permission message", Some(_)) => c.permission_message = p.text(text),
-            ("description", Some(_)) => c.description = crate::text::uncolored(&crate::text::format(text)),
-            ("usage", Some(_)) => c.usage = p.text(text).unwrap_or_default(),
-            ("aliases" | "alias", Some(_)) => {
+            (k, None) if k.starts_with("subcommand ") || k.starts_with("subcommands ") => inner.push(e),
+            ("permission", Some(_)) => f.permission = Some(text.to_owned()).filter(|t| !t.is_empty()),
+            ("permission message", Some(_)) => f.permission_message = words(p),
+            ("description", Some(_)) => {
+                if first {
+                    c.description = crate::text::uncolored(&crate::text::format(text));
+                }
+            }
+            ("usage", Some(_)) => f.usage = words(p).unwrap_or(Rc::new([])),
+            ("aliases" | "alias", Some(_)) if first => {
                 let list = text.split([',', ' ']).map(|a| a.trim().trim_start_matches('/').to_lowercase());
                 c.aliases = list.filter(|a| !a.is_empty() && a.chars().all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))).collect();
             }
             ("executable by", Some(_)) => {
                 let t = text.to_lowercase();
-                (c.players, c.console) = (t.contains("player"), t.contains("console"));
-                if !c.players && !c.console {
+                (f.players, f.console) = (t.contains("player"), t.contains("console"));
+                if !f.players && !f.console {
                     p.problem("this can be \"players\", \"console\" or \"players and console\"", None);
                 }
             }
             ("cooldown", Some(_)) => match value::parse_span(text) {
-                Some(s) => c.cooldown = Some(s),
+                Some(s) => (f.cooldown, f.used) = (Some(s), Rc::default()),
                 None => p.problem(format!("\"{text}\" isn't a time"), Some("write it like \"cooldown: 30 seconds\"".into())),
             },
-            ("cooldown message", Some(_)) => c.cooldown_message = p.text(text),
-            ("cooldown bypass", Some(_)) => c.cooldown_bypass = Some(text.to_owned()),
+            ("cooldown message", Some(_)) => f.cooldown_message = words(p),
+            ("cooldown bypass", Some(_)) => f.cooldown_bypass = Some(text.to_owned()),
             ("cooldown storage" | "prefix", Some(_)) => {}
             _ => {
                 let near = ENTRIES.iter().map(|k| (names::distance(k, &key), *k)).min().filter(|d| d.0 <= 3 && d.0 > 0);
@@ -783,11 +928,19 @@ fn command(n: &Node, p: &mut Parser, script: &mut Script) {
             }
         }
     }
-    if !trigger {
+    if trigger.is_none() && inner.is_empty() {
         p.start(n.line);
         return p.problem("this command does nothing", Some("add \"trigger:\" below it, and the code below that".into()));
     }
-    script.commands.push(Rc::new(c));
+    for e in inner {
+        p.start(e.line);
+        let rest = e.text.split_once(' ').map_or("", |t| t.1.trim());
+        form(e, rest, &f, false, p, script, c);
+    }
+    if let Some(code) = trigger {
+        f.code = code;
+        c.forms.push(f);
+    }
 }
 
 #[cfg(test)]

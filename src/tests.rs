@@ -157,6 +157,128 @@ fn default_variables() {
     let code = "variables:\n\t{money::%player%} = 100\n\t{count} = 5\non load:\n\tlog \"%{count}% %{money::bob}%\"\n\tadd 1 to {count}\n\tadd 1 to {money::bob}\n\tlog \"%{count}% %{money::bob}%\"\n\tdelete {count}\n\tdelete {money::bob}";
     assert_eq!(run_all(code, 0), ["5 100", "6 101"]);
 }
+/// Types a command as the console and gives what was logged and answered.
+fn typed(source: &str, line: &str) -> Vec<String> {
+    let s = load_for_tests("test.sk", source);
+    assert!(s.problems.is_empty(), "{:#?}", s.problems);
+    LOG.take();
+    let answer = s.commands[0].run(None, line, &s.commands[0].name);
+    LOG.take().into_iter().chain(answer).collect()
+}
+fn tab(source: &str, line: &str) -> Vec<String> {
+    let s = load_for_tests("test.sk", source);
+    assert!(s.problems.is_empty(), "{:#?}", s.problems);
+    s.commands[0].suggest(None, line)
+}
+const SHOP: &str = "command /shop:
+	permission: shop.use
+	subcommand buy <item> [<number=1>]:
+		trigger:
+			log \"buy %arg-2% of %arg-1%\"
+	subcommand admin <text>:
+		executable by: console
+		subcommand reset:
+			trigger:
+				log \"reset %arg-1%\"
+		subcommand price <number>:
+			suggestions:
+				set suggestions of arg-2 to 10, 20 and \"%arg-1% 5\"
+			trigger:
+				log \"%arg-1% costs %arg-2%\"
+	subcommand <text>:
+		trigger:
+			log \"what is %arg-1%?\"
+	trigger:
+		log \"the shop\"
+";
+#[test]
+fn subcommands() {
+    assert_eq!(typed(SHOP, ""), ["the shop"]);
+    assert_eq!(typed(SHOP, "buy stone"), ["buy 1 of stone"]);
+    assert_eq!(typed(SHOP, "BUY stone 5"), ["buy 5 of stone"]);
+    assert_eq!(typed(SHOP, "admin a reset"), ["reset a"]);
+    assert_eq!(typed(SHOP, "admin a price 7"), ["a costs 7"]);
+    // the fixed word wins over the text, but text is still possible
+    assert_eq!(typed(SHOP, "hello you"), ["what is hello you?"]);
+    let numbers = "command /n:\n\tsubcommand set <number>:\n\t\ttrigger:\n\t\t\tlog \"x\"\n\tsubcommand get:\n\t\ttrigger:\n\t\t\tlog \"y\"\n";
+    let wrong = typed(numbers, "set abc");
+    assert!(wrong.len() == 1 && wrong[0].contains("abc") && wrong[0].contains("/n set <") && wrong[0].contains("/n get"), "{wrong:?}");
+    assert!(!problems("command /x:\n\tsubcommand a:\n\t\tpermission: b\n").is_empty());
+}
+#[test]
+fn suggestions() {
+    let mut first = tab(SHOP, "");
+    first.sort();
+    first.dedup();
+    assert_eq!(first, ["admin", "buy"]);
+    assert_eq!(tab(SHOP, "admin a "), ["price", "reset"]);
+    assert!(tab(SHOP, "admin a price ").starts_with(&["10".to_string(), "20".into(), "a 5".into()]));
+    // only the last word is replaced
+    assert_eq!(tab(SHOP, "admin a price a ")[0], "5");
+    assert!(tab(SHOP, "buy sto").contains(&"stone".to_string()));
+    let own = "command /x <text>:\n\tsuggestions:\n\t\tset suggestions of arg-1 to \"&aone\" and \"two\"\n\t\tadd \"three\" to suggestions of arg-1\n\t\tremove \"two\" from suggestions of arg-1\n\ttrigger:\n\t\tlog \"\"\n";
+    assert_eq!(tab(own, ""), ["one", "three"]);
+}
+#[test]
+fn lines_of_signs() {
+    for l in [
+        "set 2nd line of {_b} to \"a\"",
+        "set the second line of the back side of {_b} to \"a\"",
+        "set {_x} to line {_n} of the front of {_b}",
+        "loop all lines of the back side of {_b}:\n\t\tlog \"x\"",
+    ] {
+        assert_eq!(problems(&format!("on load:\n\t{l}")), [""; 0]);
+    }
+}
+#[test]
+fn queues() {
+    gives(
+        "set {_q} to a new queue of 1, 2, 3, 4 and 5\nlog \"%first element of {_q}% %last 2 elements of {_q}% %unrolled {_q}%\"",
+        &["1 4 and 5 2 and 3"],
+    );
+    gives(
+        "set {_q} to a queue\nadd 1 and 2 to {_q}\nadd 0 to the start of {_q}\nremove 1 from {_q}\nlog \"%unrolled {_q}% %size of {_q}%\"\nlog \"%end of {_q}% %unrolled {_q}%\"",
+        &["0 and 2 2", "2 0"],
+    );
+    gives("set {_q} to a queue of 1 and 2\nset {_p} to {_q}\nset {_x} to start of {_p}\nlog \"%unrolled {_q}% / %unrolled {_p}%\"", &["1 and 2 / 2"]);
+    gives(
+        "set {_q} to a queue\nset {_x} to first element of {_q}\nif {_x} is not set:\n\tlog \"none\"\nif {_q} is empty:\n\tlog \"empty\"",
+        &["none", "empty"],
+    );
+}
+#[test]
+fn functions_by_name() {
+    let own = "function add(a: number, b: number = 10) :: number:\n\treturn {_a} + {_b}\nfunction all(l: numbers):\n\tlog \"%{_l::*}%\"\non load:\n";
+    let run = |l: &str| run_all(&format!("{own}{}", indent(l)), 0);
+    assert_eq!(run("set {_f} to function named \"add\"\nlog \"%result of {_f} with arguments 1 and 2% %result of {_f} with argument 5%\""), ["3 15"]);
+    assert_eq!(run("run function \"all\" with arguments 1, 2 and 3"), ["1, 2 and 3"]);
+    assert_eq!(run("log \"%result of function \"\"max\"\" with arguments 3 and 8%\""), ["8"]);
+    assert_eq!(run("if function \"nothing\" is not set:\n\tlog \"none\""), ["none"]);
+    // too few and too many arguments stop with a message
+    assert!(run("run function \"add\"")[0].contains("needs"));
+    assert!(run("run function \"add\" with arguments 1, 2 and 3")[0].contains("takes 2"));
+}
+#[test]
+fn wait_section() {
+    let s = "on load:\n\tset {_x} to 1\n\tloop 2 times:\n\t\twait 2 ticks:\n\t\t\tlog \"later %{_x}% %loop-value%\"\n\t\t\tset {_x} to 9\n\tset {_x} to 2\n\tlog \"now %{_x}%\"\n";
+    assert_eq!(run_all(s, 0), ["now 2"]);
+    assert_eq!(run_all(s, 5), ["now 2", "later 1 1", "later 1 2"]);
+    let bad = problems("on load:\n\tloop 2 times:\n\t\twait 2 ticks:\n\t\t\texit loop\n");
+    assert!(!bad.is_empty());
+}
+#[test]
+fn tags() {
+    gives(
+        "set {_t} to item tag \"swords\"\nlog \"%{_t}%\"\nif diamond sword is tagged with {_t}:\n\tlog \"yes\"\nif stone is tagged with \"swords\":\n\tlog \"no\"\nif tag \"nothing such\" is not set:\n\tlog \"none\"",
+        &["minecraft:swords", "yes", "none"],
+    );
+    gives(
+        "register an item tag named \"money\" containing gold ingot and emerald\nif emerald is tagged with custom tag \"money\":\n\tlog \"%tag contents of tag \"\"skript:money\"\"%\"",
+        &["emerald and gold ingot"],
+    );
+    gives("if zombie is tagged with entity tag \"undead\":\n\tlog \"brr\"", &["brr"]);
+}
+
 #[test]
 fn mistakes_have_line_and_hint() {
     let p = problems("on join:\n\tsend \"hi\" to player\n\tbroadcst \"hi\"\n");

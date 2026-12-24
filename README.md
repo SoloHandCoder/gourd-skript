@@ -103,10 +103,12 @@ Alice = ["economy.*", "moderation.*"]
 - Addons for Skript (`.jar` files) don't work. The most used things of a few are built in: side boards, tab list, menus,
   boss bars and holograms.
 - Java code in scripts (skript-reflect), databases and web requests don't exist.
+- `hide player` ends when one of the two leaves the server. Hidden players can still be heard, and their chat can be seen.
 - Kills and damage that a script does itself reach `on death` and `on damage` a moment later: the event runs, but can't be
   cancelled or changed there.
-- Gourd can't do these things yet, so neither can scripts: what is inside chests and other blocks in the world, text on
-  signs, hiding players from others, own suggestions for the Tab key in commands, and what a block drops.
+- Drops can only be changed for blocks that players break and for deaths that a script didn't cause itself.
+- An ender chest opens only for its owner. Scripts can see and change it for everyone who is online.
+- Tags that a script makes with `register` belong to the plugin: the game's own recipes and rules don't know them.
 - Names above mobs are always visible; and Gourd has no worlds besides the overworld, the Nether and the End.
 - A script that runs for more than about half a second without a `wait` is stopped, so that the server doesn't freeze.
 - What Gourd itself can't do yet gives an error with the line, never silence.

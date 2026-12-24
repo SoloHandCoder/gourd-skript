@@ -2,7 +2,7 @@
 use crate::names;
 use crate::text;
 use crate::types::{self, Ty};
-use gourd_plugin::{BlockPos, BossBar, Entity, GameMode, Item, Location, NameKind, Player, Pos, World};
+use gourd_plugin::{BlockPos, BossBar, Container, Entity, GameMode, Item, Location, NameKind, Player, Pos, World};
 use serde_json::{Value as Json, json};
 use smallvec::{SmallVec, smallvec};
 use std::cell::RefCell;
@@ -41,7 +41,11 @@ pub enum Value {
     Bar(BossBar),
     Console,
     Dir(Rc<[Step]>),
-    /// A word with a type: a damage cause, kind of weather, biome, click, sound, particle or script.
+    /// A list that gives each value only once.
+    Queue(Rc<[Value]>),
+    /// Name of a function.
+    Function(Rc<str>),
+    /// A word with a type: a damage cause, kind of weather, biome, click, sound, particle, script or tag.
     Word(Ty, Rc<str>),
 }
 pub type Vals = SmallVec<[Value; 1]>;
@@ -57,6 +61,8 @@ pub struct ItemValue {
 pub enum Inv {
     Player(Player),
     Menu(Rc<MenuData>),
+    /// A chest or something else in the world, or an ender chest.
+    World(Container),
 }
 #[derive(Debug)]
 pub struct MenuData {
@@ -238,7 +244,7 @@ pub const CAUSES: &[&str] = &[
     "attack", "fall", "fire", "burn", "lava", "drowning", "suffocation", "explosion", "void", "projectile", "magic", "poison", "wither", "starvation",
     "lightning", "contact", "thorns", "falling block", "freeze", "sonic boom", "unknown",
 ];
-pub const CLICKS: &[&str] = &["left mouse button", "right mouse button", "shift+left mouse button", "shift+right mouse button", "drop key", "number key"];
+pub const CLICKS: &[&str] = &["left mouse button", "right mouse button", "shift+left mouse button", "shift+right mouse button", "drop key", "number key", "creative action"];
 
 pub fn number(v: f64) -> String {
     if v.is_nan() {
@@ -496,6 +502,8 @@ impl Value {
             Value::Bar(_) => types::BAR,
             Value::Console => types::CONSOLE,
             Value::Dir(_) => types::DIR,
+            Value::Queue(_) => types::QUEUE,
+            Value::Function(_) => types::FUNC,
             Value::Word(t, _) => *t,
         }
     }
@@ -504,6 +512,7 @@ impl Value {
         match self {
             Value::Text(t) => t.clone(),
             Value::Player(p) => player_name(*p),
+            Value::Word(types::TAG, w) => w.split_once(' ').map_or(&**w, |t| t.1).into(),
             Value::Word(_, w) => w.clone(),
             Value::Num(n) => number(*n).into(),
             Value::Bool(b) => if *b { "true" } else { "false" }.into(),
@@ -530,6 +539,10 @@ impl Value {
             Value::Effect(e) => plain_name(e).into(),
             Value::Inv(Inv::Player(p)) => format!("inventory of {}", player_name(*p)).into(),
             Value::Inv(Inv::Menu(m)) => format!("inventory named {}", m.title.borrow()).into(),
+            Value::Inv(Inv::World(c)) => match c.block() {
+                Some(b) => format!("inventory of {}", plain_name(b.name())).into(),
+                None => "ender chest".into(),
+            },
             Value::Slot(i, n) => match i.get(*n) {
                 Some(i) if !i.is_empty() => item_text(&ItemValue::new(i)).into(),
                 _ => "air".into(),
@@ -537,6 +550,8 @@ impl Value {
             Value::Bar(_) => "boss bar".into(),
             Value::Console => "CONSOLE".into(),
             Value::Dir(d) => dir_text(d).into(),
+            Value::Queue(q) => format!("queue of {}", q.len()).into(),
+            Value::Function(f) => f.clone(),
         }
     }
     /// How it looks in the name of a variable.
@@ -566,6 +581,7 @@ impl Value {
             Value::Player(p) => p.is_online().then(|| p.location()),
             Value::Entity(e) => e.exists().then(|| e.location()),
             Value::Slot(Inv::Player(p), _) => Some(p.location()),
+            Value::Slot(Inv::World(c), _) | Value::Inv(Inv::World(c)) => c.block().map(|b| b.world().at(b.pos)),
             _ => None,
         }
     }
@@ -590,6 +606,7 @@ impl Value {
             Value::Entity(e) if is(types::PLAYER) => return e.as_player().map(Value::Player),
             Value::Player(p) if is(types::ENTITY) => return Some(Value::Player(*p)),
             Value::Player(p) if is(types::INV) => return Some(Value::Inv(Inv::Player(*p))),
+            Value::Block(w, p, _) if is(types::INV) => return w.block(*p).container().map(|c| Value::Inv(Inv::World(c))),
             Value::Loc(l) if is(types::BLOCK) => return Some(Value::Block(l.world, l.pos.block(), None)),
             Value::Num(n) if is(types::TEXT) => return Some(number(*n).into()),
             _ => {}
@@ -628,6 +645,8 @@ impl Value {
             Value::Kind(k) => json!({"t": "entitytype", "v": &**k}),
             Value::Ench(n, l) => json!({"t": "enchantment", "v": &**n, "level": l}),
             Value::Effect(e) => json!({"t": "effect", "v": &**e}),
+            Value::Queue(q) => json!({"t": "queue", "v": q.iter().filter_map(Value::save).collect::<Vec<_>>()}),
+            Value::Function(f) => json!({"t": "function", "v": &**f}),
             Value::Word(t, w) => json!({"t": t.to_string(), "word": &**w}),
             Value::Inv(_) | Value::Bar(_) | Value::Console | Value::Dir(_) => return None,
         })
@@ -675,6 +694,8 @@ impl Value {
             "entitytype" => Value::Kind(v.as_str()?.into()),
             "enchantment" => Value::Ench(v.as_str()?.into(), o.get("level")?.as_i64()? as i32),
             "effect" => Value::Effect(v.as_str()?.into()),
+            "queue" => Value::Queue(v.as_array()?.iter().filter_map(Value::load).collect()),
+            "function" => Value::Function(v.as_str()?.into()),
             _ => return None,
         })
     }
@@ -717,18 +738,28 @@ impl Inv {
         match self {
             Inv::Player(p) => player_slot(n).map(|s| p.item(s)),
             Inv::Menu(m) => m.items.borrow().get(n).cloned(),
+            Inv::World(c) => (n < c.size()).then(|| c.item(n)),
+        }
+    }
+    /// Everything in it, with the numbers of the slots. Asks the server only once.
+    pub fn filled(&self) -> Vec<(usize, Item)> {
+        match self {
+            Inv::World(c) => c.items(),
+            i => (0..i.size()).filter_map(|n| Some((n, i.get(n).filter(|i| !i.is_empty())?))).collect(),
         }
     }
     pub fn size(&self) -> usize {
         match self {
             Inv::Player(_) => 41,
             Inv::Menu(m) => m.items.borrow().len(),
+            Inv::World(c) => c.size(),
         }
     }
     pub fn same(&self, o: &Inv) -> bool {
         match (self, o) {
             (Inv::Player(a), Inv::Player(b)) => a == b,
             (Inv::Menu(a), Inv::Menu(b)) => Rc::ptr_eq(a, b),
+            (Inv::World(a), Inv::World(b)) => a == b,
             _ => false,
         }
     }
@@ -757,6 +788,8 @@ pub fn equal(a: &Value, b: &Value) -> Option<bool> {
         (Bar(a), Bar(b)) => a == b,
         (Console, Console) => true,
         (Word(t, a), Word(u, b)) if t == u => a == b,
+        (Queue(a), Queue(b)) => a.len() == b.len() && a.iter().zip(b.iter()).all(|(a, b)| equal(a, b) == Some(true)),
+        (Function(a), Function(b)) => a.eq_ignore_ascii_case(b),
         (Entity(_) | Player(_), Kind(k)) => is_kind(a, k),
         (Kind(k), Entity(_) | Player(_)) => is_kind(b, k),
         (Block(w, p, _), Block(v, q, _)) => w == v && p == q,

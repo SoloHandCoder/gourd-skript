@@ -1,12 +1,12 @@
 //! Connects events of Gourd with the scripts. Only those that a script uses are listened to.
-use crate::run::{C, Event, Run, guarded};
+use crate::run::{Ask, C, Event, Run, guarded};
 use crate::script::{Trigger, scripts};
 use crate::server;
 use crate::syntax::Source;
 use crate::text::{from_game, out};
 use crate::types;
 use crate::value::{self, IntoVals, Inv, ItemValue, Vals, Value, player_name};
-use gourd_plugin::{GameMode, Item, Listener, Location, Player, Pos, World, listen, overworld, players};
+use gourd_plugin::{Item, Listener, Player, Pos, World, listen, overworld, players};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -17,25 +17,8 @@ struct Wiring {
     listeners: Vec<Listener>,
     /// For `every`: the tick at which it runs again.
     next: Vec<(Rc<Trigger>, u64)>,
-    before: HashMap<Player, Before>,
-    weather: Option<Rc<str>>,
     /// Ticks of the game's day and minute of the real day, for `at`.
     time: Option<(u64, i64)>,
-}
-/// What a player was like in the last tick.
-#[derive(Clone)]
-struct Before {
-    place: Location,
-    ground: bool,
-    sprinting: bool,
-    mode: GameMode,
-    level: i32,
-    food: i32,
-}
-impl Before {
-    fn now(p: Player) -> Self {
-        Self { place: p.location(), ground: p.on_ground(), sprinting: p.is_sprinting(), mode: p.gamemode(), level: p.level(), food: p.food() }
-    }
 }
 thread_local!(static WIRING: RefCell<Wiring> = RefCell::default());
 
@@ -43,10 +26,11 @@ thread_local!(static WIRING: RefCell<Wiring> = RefCell::default());
 pub struct Shot {
     vals: Vec<(&'static str, Vals)>,
     pub cancelled: bool,
+    ask: Option<Ask>,
 }
 impl Shot {
     pub fn new() -> Self {
-        Self { vals: vec![], cancelled: false }
+        Self { vals: vec![], cancelled: false, ask: None }
     }
     pub fn with(mut self, name: &'static str, v: impl IntoVals) -> Self {
         self.vals.push((name, v.vals()));
@@ -58,6 +42,15 @@ impl Shot {
     pub fn text(&self, name: &str) -> Option<String> {
         self.get(name).first().map(|v| out(&v.show()))
     }
+    /// Calls `ask` only when a script wants to know something else.
+    fn asks(mut self, ask: impl Fn(&str) -> Option<Vals> + 'static) -> Self {
+        self.ask = Some(Rc::new(ask));
+        self
+    }
+    /// The items, if a script changed them.
+    fn items(&self, name: &str) -> Option<Vec<Item>> {
+        self.vals.iter().find(|v| v.0 == name).map(|v| v.1.iter().filter_map(Value::item).map(|i| i.pick()).collect())
+    }
     fn on(&self, name: &str) -> bool {
         !self.get(name).is_empty()
     }
@@ -65,6 +58,7 @@ impl Shot {
         let mut event = Event::new(t.def);
         event.vals = RefCell::new(std::mem::take(&mut self.vals));
         event.cancelled.set(self.cancelled);
+        event.ask = self.ask.clone();
         let event = Rc::new(event);
         guarded(|| {
             let mut run = Run::new(&t.code, event.clone());
@@ -126,9 +120,6 @@ pub fn wire(attackers: bool) {
     if has(Source::Click) || has(Source::HitBlock) {
         l.push(listen(hit_block));
     }
-    if has(Source::Swing) {
-        l.push(listen(|e: &mut gourd_plugin::SwingEvent| drop(Shot::new().with("player", e.player).with("item", e.item.clone()).fire(Source::Swing))));
-    }
     if has(Source::Damage) || attackers {
         l.push(listen(damage));
     }
@@ -150,6 +141,11 @@ pub fn wire(attackers: bool) {
             }));
         })* };
     }
+    macro_rules! told {
+        ($($s:ident $e:ident |$x:ident| $shot:expr;)*) => { $(if has(Source::$s) {
+            l.push(listen(|$x: &mut gourd_plugin::$e| drop($shot.fire(Source::$s))));
+        })* };
+    }
     simple! {
         Drop DropItemEvent |e| Shot::new().with("player", e.player).with("item", e.item.clone());
         Pickup PickupItemEvent |e| Shot::new().with("player", e.player).with("item", e.item.clone());
@@ -157,30 +153,120 @@ pub fn wire(attackers: bool) {
         Spawn MobSpawnEvent |e| Shot::new().with("entity", e.entity);
         Flight ToggleFlightEvent |e| Shot::new().with("player", e.player).with("flying", e.flying);
         BlockPlace BlockPlaceEvent |e| Shot::new().with("player", e.player).with("block", block(&e.block));
-        InventoryClick InventoryClickEvent |e| Shot::new()
-            .with("player", e.player)
-            .with("inventory", Value::Inv(Inv::Player(e.player)))
-            .with("clicked slot number", e.slot)
-            .with("item", e.item.clone())
-            .with("click type", click_word(e.button == 1));
+        InventoryClick InventoryClickEvent |e| clicked(e);
+        InventoryClick CreativeClickEvent |e| creative(e);
+        InventoryOpen OpenContainerEvent |e| Shot::new().with("player", e.player).with("block", block(&e.block)).with("inventory", inventory(&e.block));
+        RideMove RideMoveEvent |e| {
+            let w = e.player.world();
+            Shot::new().with("player", e.player).with("vehicle", e.vehicle).with("past location", w.at(e.from)).with("new location", w.at(e.to))
+        };
+        Mount MountEvent |e| Shot::new().with("player", e.entity.as_player()).with("entity", e.entity).with("vehicle", e.vehicle);
+        Dismount DismountEvent |e| Shot::new().with("player", e.entity.as_player()).with("entity", e.entity).with("vehicle", e.vehicle);
+        SwapHands SwapHandsEvent |e| Shot::new().with("player", e.player).with("item", e.hand.clone()).with("off hand item", e.off_hand.clone());
+        GameMode GamemodeChangeEvent |e| Shot::new().with("player", e.player).with("gamemode", e.gamemode).with("past gamemode", e.player.gamemode());
+        Weather WeatherChangeEvent |e| Shot::new().with("weather", Value::Word(types::WEATHER, e.weather.as_str().into())).with("world", overworld());
+        Lightning LightningStrikeEvent |e| Shot::new().with("location", e.location);
+        EnterBed EnterBedEvent |e| Shot::new().with("player", e.player).with("block", block(&e.block));
+        Shoot ShootEvent |e| Shot::new().with("projectile", e.projectile).with("shooter", e.shooter);
+        Target TargetEvent |e| Shot::new().with("entity", e.mob).with("target", e.target);
+        Fish FishEvent |e| Shot::new().with("player", e.player).with("item", e.item.clone());
+        Tame TameEvent |e| Shot::new().with("player", e.player).with("entity", e.entity);
+        Bucket BucketEvent |e| {
+            let s = Shot::new().with("player", e.player).with("block", block(&e.block)).with("item", e.item.clone());
+            if e.fill { s.with("fill", true) } else { s }
+        };
+        BlockBurn BlockBurnEvent |e| Shot::new().with("block", block(&e.block));
+        Ignite IgniteEvent |e| Shot::new().with("block", block(&e.block)).with("player", e.player);
+        Grow GrowEvent |e| Shot::new().with("block", block(&e.block));
+        LeavesDecay LeavesDecayEvent |e| Shot::new().with("block", block(&e.block));
+        StepOn StepOnEvent |e| Shot::new().with("player", e.entity.as_player()).with("entity", e.entity).with("block", block(&e.block));
+        ItemSpawn ItemSpawnEvent |e| Shot::new().with("entity", e.entity).with("item", e.item.clone());
     }
-    if has(Source::BlockBreak) {
-        l.push(listen(|e: &mut gourd_plugin::BlockBreakEvent| {
-            let s = Shot::new().with("player", e.player).with("block", block(&e.block)).fire(Source::BlockBreak);
+    told! {
+        Swing SwingEvent |e| Shot::new().with("player", e.player).with("item", e.item.clone());
+        Sneak SneakEvent |e| Shot::new().with("player", e.player).with("sneaking", e.sneaking);
+        Held HotbarChangeEvent |e| Shot::new().with("player", e.player).with("new slot", Value::Slot(Inv::Player(e.player), e.slot as usize)).with("item", e.item.clone());
+        InventoryClose CloseContainerEvent |e| Shot::new().with("player", e.player).with("block", block(&e.block)).with("inventory", inventory(&e.block));
+        Craft CraftEvent |e| Shot::new().with("player", e.player).with("item", e.item.clone());
+        Enchant EnchantEvent |e| Shot::new().with("player", e.player).with("item", e.item.clone()).with("enchantment cost", e.levels);
+        Sprint SprintEvent |e| Shot::new().with("player", e.player).with("sprinting", e.sprinting);
+        Level LevelChangeEvent |e| Shot::new().with("player", e.player).with("new level", e.to).with("old level", e.from);
+        WorldChange ChangeWorldEvent |e| Shot::new().with("player", e.player).with("past world", e.from.world).with("new world", e.player.world());
+        Jump JumpEvent |e| Shot::new().with("player", e.player);
+        LeaveBed LeaveBedEvent |e| Shot::new().with("player", e.player);
+        ToolBreak ToolBreakEvent |e| Shot::new().with("player", e.player).with("item", e.item.clone());
+        Advancement AdvancementEvent |e| Shot::new().with("player", e.player).with("advancement", e.advancement.as_str());
+    }
+    if has(Source::Teleport) {
+        l.push(listen(|e: &mut gourd_plugin::TeleportEvent| {
+            let s = Shot::new().with("player", e.player).with("past location", e.from).with("new location", e.to).fire(Source::Teleport);
+            if let Some(to) = s.get("new location").first().and_then(Value::location) {
+                e.to = to;
+            }
             if s.cancelled {
                 e.cancel();
-            } else if s.on("no drops") {
-                e.cancel();
-                e.block.world().break_block(e.block.pos, false);
             }
         }));
     }
-    if has(Source::Sneak) {
-        l.push(listen(|e: &mut gourd_plugin::SneakEvent| drop(Shot::new().with("player", e.player).with("sneaking", e.sneaking).fire(Source::Sneak))));
+    if has(Source::SignEdit) {
+        l.push(listen(|e: &mut gourd_plugin::SignEditEvent| {
+            let mut s = Shot::new().with("player", e.player).with("block", block(&e.block));
+            if e.front {
+                s = s.with("front", true);
+            }
+            for (name, line) in SIGN_LINES.into_iter().zip(&e.lines) {
+                // what a player typed has no colours
+                s = s.with(name, line.as_str());
+            }
+            let s = s.fire(Source::SignEdit);
+            for (name, line) in SIGN_LINES.into_iter().zip(&mut e.lines) {
+                let new = s.get(name).first().map(|v| v.show());
+                if new.as_deref() != Some(line) {
+                    *line = new.map(|n| out(&n)).unwrap_or_default();
+                }
+            }
+            if s.cancelled {
+                e.cancel();
+            }
+        }));
     }
-    if has(Source::Held) {
-        l.push(listen(|e: &mut gourd_plugin::HotbarChangeEvent| {
-            Shot::new().with("player", e.player).with("new slot", Value::Slot(Inv::Player(e.player), e.slot as usize)).with("item", e.item.clone()).fire(Source::Held);
+    // a number that scripts can change
+    macro_rules! number {
+        ($($s:ident $e:ident $name:literal |$x:ident| $shot:expr, $get:expr, $max:literal, $set:expr;)*) => { $(if has(Source::$s) {
+            l.push(listen(|$x: &mut gourd_plugin::$e| {
+                let s = $shot.with($name, $get).fire(Source::$s);
+                if let Some(n) = s.get($name).first().and_then(Value::num).filter(|n| n.is_finite()) {
+                    $set($x, n.clamp(0.0, $max));
+                }
+                if s.cancelled {
+                    $x.cancel();
+                }
+            }));
+        })* };
+    }
+    number! {
+        GainXp GainXpEvent "experience" |e| Shot::new().with("player", e.player), e.amount, 1e9, |e: &mut gourd_plugin::GainXpEvent, n| e.amount = n as i32;
+        Food FoodChangeEvent "new food level" |e| Shot::new().with("player", e.player).with("old food level", e.before as f64 / 2.0), e.food as f64 / 2.0, 10.0, |e: &mut gourd_plugin::FoodChangeEvent, n: f64| e.food = (n * 2.0) as i32;
+        Heal HealEvent "heal amount" |e| Shot::new().with("entity", e.entity), e.amount as f64 / 2.0, 1e6, |e: &mut gourd_plugin::HealEvent, n: f64| e.amount = n as f32 * 2.0;
+    }
+    if has(Source::BlockBreak) {
+        l.push(listen(|e: &mut gourd_plugin::BlockBreakEvent| {
+            let now = e.clone();
+            let ask = move |what: &str| match what {
+                "drops" => Some(now.drops().vals()),
+                "dropped experience" => Some(now.xp().vals()),
+                _ => None,
+            };
+            let s = Shot::new().with("player", e.player).with("block", block(&e.block)).asks(ask).fire(Source::BlockBreak);
+            if s.cancelled {
+                return e.cancel();
+            }
+            if let Some(items) = s.items("drops") {
+                e.set_drops(items);
+            }
+            if s.vals.iter().any(|v| v.0 == "dropped experience") {
+                e.set_xp(s.get("dropped experience").first().and_then(Value::num).map_or(0, |n| n.clamp(0.0, 1e6) as i32));
+            }
         }));
     }
     if has(Source::Explode) {
@@ -208,11 +294,54 @@ pub fn wire(attackers: bool) {
         }));
     }
     let triggers = all.into_iter().map(|(s, t)| (s, t.into())).collect();
-    WIRING.set(Wiring { triggers, listeners: l, next, before: HashMap::new(), weather: old.weather, time: old.time });
+    WIRING.set(Wiring { triggers, listeners: l, next, time: old.time });
 }
 
 fn block(b: &gourd_plugin::Block) -> Value {
     Value::Block(b.world(), b.pos, Some(b.full_name().into()))
+}
+fn inventory(b: &gourd_plugin::Block) -> Option<Value> {
+    b.container().map(|c| Value::Inv(Inv::World(c)))
+}
+pub const SIGN_LINES: [&str; 4] = ["line 1", "line 2", "line 3", "line 4"];
+
+/// A click in the own inventory or in a chest. The server counts the slots of the whole window.
+fn clicked(e: &gourd_plugin::InventoryClickEvent) -> Shot {
+    let own = Inv::Player(e.player);
+    let n = e.slot;
+    // 27 slots and the hotbar are below everything else
+    let below = |n: i32| (0..36).contains(&n).then(|| ((n + 9) % 36) as usize);
+    let (inv, at) = match e.player.opened_container() {
+        Some(c) => match (n - c.size() as i32, Inv::World(c)) {
+            (left, inv) if left < 0 => (inv, usize::try_from(n).ok()),
+            (left, _) => (own, below(left)),
+        },
+        None => {
+            let at = match n {
+                5..=8 => Some(44 - n as usize),
+                45 => Some(40),
+                n => below(n - 9),
+            };
+            // windows such as a crafting table look different
+            let at = at.filter(|at| own.get(*at).is_some_and(|i| i == e.item));
+            (own, at)
+        }
+    };
+    let s = Shot::new().with("player", e.player).with("item", e.item.clone()).with("click type", click_word(e.button == 1));
+    let s = s.with("clicked slot number", at.map_or(n, |a| a as i32)).with("slot", at.map(|a| Value::Slot(inv.clone(), a)));
+    s.with("inventory", Value::Inv(inv))
+}
+fn creative(e: &gourd_plugin::CreativeClickEvent) -> Shot {
+    let at = match e.slot {
+        5..=8 => 44 - e.slot,
+        9..=35 => e.slot,
+        36..=44 => e.slot - 36,
+        45 => 40,
+        n => n,
+    };
+    let slot = (5..=45).contains(&e.slot).then(|| Value::Slot(Inv::Player(e.player), at as usize));
+    let s = Shot::new().with("player", e.player).with("item", e.item.clone()).with("click type", Value::Word(types::CLICK, "creative action".into()));
+    s.with("inventory", Value::Inv(Inv::Player(e.player))).with("clicked slot number", at).with("slot", slot)
 }
 fn click_word(right: bool) -> Value {
     Value::Word(types::CLICK, value::CLICKS[right as usize].into())
@@ -309,7 +438,9 @@ fn damage(e: &mut gourd_plugin::DamageEvent) {
 }
 fn death(e: &mut gourd_plugin::DeathEvent) {
     let old = e.message().map(|m| from_game(&m));
-    let s = Shot::new().with("victim", e.entity).with("attacker", e.killer).with("damage cause", cause_word(&e.cause())).with("death message", old.clone()).fire(Source::Death);
+    let now = e.clone();
+    let s = Shot::new().with("victim", e.entity).with("attacker", e.killer).with("damage cause", cause_word(&e.cause())).with("death message", old.clone());
+    let s = s.asks(move |what| (what == "drops").then(|| now.drops().vals())).fire(Source::Death);
     let new = s.get("death message").first().map(|v| v.show().to_string());
     if new != old {
         e.set_message(new.map(|n| out(&n)));
@@ -318,6 +449,8 @@ fn death(e: &mut gourd_plugin::DeathEvent) {
         e.keep_inventory();
     } else if s.on("no drops") {
         e.no_drops();
+    } else if let Some(items) = s.items("drops") {
+        e.set_drops(items);
     }
 }
 
@@ -339,7 +472,6 @@ pub fn quit(e: &mut gourd_plugin::QuitEvent) {
     if s.get("quit message").first().map(|v| v.show().to_string()) != old {
         e.message = s.text("quit message");
     }
-    WIRING.with_borrow_mut(|w| w.before.remove(&e.player));
     server::left(e.player);
 }
 pub fn chat(e: &mut gourd_plugin::ChatEvent) {
@@ -394,6 +526,15 @@ pub fn command(e: &mut gourd_plugin::CommandEvent) {
     }
 }
 
+/// Lets scripts change what Tab shows for a command of a script.
+pub fn completed(p: Option<Player>, name: &str, typed: &str, last: &str, all: Vec<String>) -> Vec<String> {
+    if !used(Source::TabComplete) {
+        return all;
+    }
+    let s = Shot::new().with("player", p).with("command", name).with("full input", format!("{name} {typed}")).with("current input", last);
+    let s = s.with("tab completions", all.into_iter().map(Value::from).collect::<Vals>()).fire(Source::TabComplete);
+    if s.cancelled { vec![] } else { s.get("tab completions").iter().map(|v| crate::text::uncolored(&v.show())).collect() }
+}
 pub fn menu_clicked(p: Player, inv: Inv, slot: usize, item: Item, right: bool) {
     let s = Shot::new().with("player", p).with("inventory", Value::Inv(inv.clone())).with("slot", Value::Slot(inv, slot)).with("clicked slot number", slot);
     s.with("item", Value::from(ItemValue::new(item))).with("click type", click_word(right)).fire(Source::InventoryClick);
@@ -401,7 +542,10 @@ pub fn menu_clicked(p: Player, inv: Inv, slot: usize, item: Item, right: bool) {
 pub fn menu_moved(p: Player, inv: Inv, open: bool) {
     let s = if open { Source::InventoryOpen } else { Source::InventoryClose };
     if used(s) {
-        Shot::new().with("player", p).with("inventory", Value::Inv(inv)).fire(s);
+        let s = Shot::new().with("player", p).with("inventory", Value::Inv(inv)).fire(s);
+        if open && s.cancelled {
+            p.close_menu();
+        }
     }
 }
 
@@ -439,17 +583,6 @@ pub fn tick() {
     if used(Source::At) {
         at_times();
     }
-    if used(Source::Weather) && now % 10 == 0 {
-        let new = server::weather();
-        let old = WIRING.with_borrow_mut(|w| w.weather.replace(new.clone()));
-        if old.is_some_and(|o| o != new) {
-            Shot::new().with("weather", Value::Word(types::WEATHER, new)).with("world", overworld()).fire(Source::Weather);
-        }
-    }
-    const WATCHED: [Source; 7] = [Source::Sprint, Source::GameMode, Source::Level, Source::Food, Source::WorldChange, Source::Jump, Source::Teleport];
-    if WATCHED.into_iter().any(used) {
-        players().into_iter().for_each(watch);
-    }
 }
 fn at_times() {
     let time = gourd_plugin::time_of_day();
@@ -472,35 +605,5 @@ fn at_times() {
         if now {
             run_timed(t);
         }
-    }
-}
-fn watch(p: Player) {
-    let new = Before::now(p);
-    let Some(old) = WIRING.with_borrow_mut(|w| w.before.insert(p, new.clone())) else { return };
-    let s = || Shot::new().with("player", p);
-    if old.sprinting != new.sprinting {
-        s().with("sprinting", new.sprinting).fire(Source::Sprint);
-    }
-    if old.mode != new.mode {
-        s().with("gamemode", new.mode).with("past gamemode", old.mode).fire(Source::GameMode);
-    }
-    if old.level != new.level {
-        s().with("new level", new.level).with("old level", old.level).fire(Source::Level);
-    }
-    if old.food != new.food {
-        s().with("new food level", new.food as f64 / 2.0).with("old food level", old.food as f64 / 2.0).fire(Source::Food).cancelled.then(|| {
-            p.set_food(old.food);
-            WIRING.with_borrow_mut(|w| w.before.get_mut(&p).map(|b| b.food = old.food));
-        });
-    }
-    let changed = old.place.world != new.place.world;
-    if changed {
-        s().with("past world", old.place.world).with("new world", new.place.world).fire(Source::WorldChange);
-    }
-    let step = old.place.pos.distance(new.place.pos);
-    if changed || step > 8.0 {
-        s().with("past location", old.place).with("new location", new.place).fire(Source::Teleport);
-    } else if old.ground && !new.ground && new.place.pos.y - old.place.pos.y > 0.2 && !p.is_flying() {
-        s().fire(Source::Jump);
     }
 }

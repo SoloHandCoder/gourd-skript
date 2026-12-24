@@ -15,8 +15,8 @@ pub fn can_change(ty: Ty, mode: Mode, new: Option<Ty>) -> bool {
     let new = new.unwrap_or(ANY);
     match mode {
         Mode::Set => ty.has(BLOCK | LOC) && new.fits(ITEM) || ty.has(SLOT | INV) && new.fits(ITEM),
-        Mode::Add => ty.has(INV | PLAYER | SLOT) && new.fits(ITEM | NUM) || ty.has(PLAYER) && new.has(NUM),
-        Mode::Remove | Mode::RemoveAll => ty.has(INV | PLAYER | SLOT) && new.fits(ITEM | NUM),
+        Mode::Add => ty.has(INV | PLAYER | SLOT | BLOCK) && new.fits(ITEM | NUM) || ty.has(PLAYER) && new.has(NUM),
+        Mode::Remove | Mode::RemoveAll => ty.has(INV | PLAYER | SLOT | BLOCK) && new.fits(ITEM | NUM),
         Mode::Delete | Mode::Reset => ty.has(BLOCK | ENTITY | INV | SLOT | BAR),
     }
 }
@@ -33,11 +33,13 @@ pub fn give(p: Player, i: &ItemValue) {
 /// Takes items away; all of them if `amount` is none.
 pub fn take(inv: &Inv, what: &ItemValue, amount: Option<i32>) {
     let mut left = amount.unwrap_or(i32::MAX);
-    for n in 0..inv.size() {
+    for (n, i) in inv.filled() {
         if left <= 0 {
             break;
         }
-        let Some(i) = inv.get(n).filter(|i| !i.is_empty() && what.matches(i)) else { continue };
+        if !what.matches(&i) {
+            continue;
+        }
         let here = i.amount();
         let used = here.min(left);
         left -= used;
@@ -57,11 +59,17 @@ pub fn set_slot(inv: &Inv, n: usize, i: Item) {
             }
             crate::menus::update(m, n);
         }
+        Inv::World(c) => c.set_item(n, i),
     }
 }
 fn add(inv: &Inv, i: &ItemValue) {
     match inv {
         Inv::Player(p) => give(*p, i),
+        Inv::World(c) => {
+            let i = i.pick();
+            let n = i.amount().min(6400);
+            c.add(i.count(n));
+        }
         Inv::Menu(m) => {
             let free = m.items.borrow().iter().position(Item::is_empty);
             if let Some(n) = free {
@@ -121,9 +129,13 @@ pub fn change_value(_: &mut Run, v: &Value, mode: Mode, new: &[Value]) {
                 set_slot(inv, *n, i);
             }
         }
-        (Value::Inv(_) | Value::Player(_), _) => {
+        (Value::Inv(_) | Value::Player(_) | Value::Block(..), _) => {
             let inv = match v {
                 Value::Inv(i) => i.clone(),
+                Value::Block(w, p, _) => match w.block(*p).container() {
+                    Some(c) => Inv::World(c),
+                    None => return,
+                },
                 Value::Player(p) => Inv::Player(*p),
                 _ => return,
             };
@@ -154,6 +166,7 @@ pub fn change_value(_: &mut Run, v: &Value, mode: Mode, new: &[Value]) {
 pub fn clear(inv: &Inv) {
     match inv {
         Inv::Player(p) => p.clear_inventory(),
+        Inv::World(c) => c.clear(),
         Inv::Menu(m) => (0..inv.size()).for_each(|n| {
             let empty = m.items.borrow()[n].is_empty();
             if !empty {

@@ -250,7 +250,7 @@ fn tell(a: &Answer, text: &str) {
 pub fn pattern(c: &Command) -> (String, usize) {
     let mut out = c.name.clone();
     let mut n = 0;
-    let mut args = &c.args[..];
+    let mut args = if let [one] = &c.forms[..] { &one.args[..] } else { &[] };
     while let Some((first, rest)) = args.split_first() {
         let first = match first {
             Arg::Optional(inner) if rest.is_empty() => {
@@ -286,6 +286,13 @@ fn register(c: &Rc<Command>) -> Result<CommandHandle> {
             answer.lines().for_each(|l| ctx.reply(l));
         }
     });
+    for i in 0..=n {
+        let this = c.clone();
+        cmd.suggest(&if i < n { format!("a{i}") } else { "rest".into() }, move |ctx| {
+            let typed: Vec<String> = (0..=i).map(|i| ctx.text(&if i < n { format!("a{i}") } else { "rest".into() })).collect();
+            guarded(|| this.suggest(ctx.player().ok(), &typed.join(" ")))
+        });
+    }
     if !c.description.is_empty() {
         cmd.description(&c.description);
     }

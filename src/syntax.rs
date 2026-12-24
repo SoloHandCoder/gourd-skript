@@ -56,6 +56,8 @@ pub enum Many {
     Many,
     /// As many as this slot.
     As(usize),
+    /// Known only when it runs; fits everywhere.
+    Unknown,
 }
 pub type Change = Box<dyn Fn(&mut C, Mode, &[Value])>;
 pub struct ExpressionDef {
@@ -121,6 +123,32 @@ pub enum Source {
     Jump,
     Swing,
     Teleport,
+    RideMove,
+    Mount,
+    Dismount,
+    SwapHands,
+    SignEdit,
+    Craft,
+    Enchant,
+    GainXp,
+    Heal,
+    Lightning,
+    EnterBed,
+    LeaveBed,
+    Shoot,
+    Target,
+    Fish,
+    Tame,
+    Bucket,
+    BlockBurn,
+    Ignite,
+    Grow,
+    LeavesDecay,
+    StepOn,
+    ItemSpawn,
+    ToolBreak,
+    Advancement,
+    TabComplete,
     Load,
     Unload,
     ServerStart,
@@ -197,6 +225,7 @@ pub struct Table {
     /// What commands and functions know.
     pub command: Option<&'static EventDef>,
     pub in_function: Option<&'static EventDef>,
+    pub suggestions: Option<&'static EventDef>,
     /// Things that aren't rows of patterns, only for the guide.
     pub notes: Vec<Row>,
     effect_index: Index,

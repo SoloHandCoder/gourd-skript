@@ -98,6 +98,35 @@ fn first(a: &[Vals], n: usize) -> Option<f64> {
     a.get(n)?.first()?.num()
 }
 
+/// Some values of a list by their places. A queue loses what was taken.
+fn taken(c: &mut C, slot: usize, places: impl Fn(usize) -> Vec<usize>) -> Vec<Value> {
+    let v = c.vals(slot);
+    let [Value::Queue(q)] = &v[..] else {
+        return places(v.len()).into_iter().filter_map(|n| v.get(n).cloned()).collect();
+    };
+    let places = places(q.len());
+    let out = places.iter().filter_map(|n| q.get(*n).cloned()).collect();
+    let left = q.iter().enumerate().filter(|(n, _)| !places.contains(n)).map(|v| v.1.clone()).collect();
+    if let Some(e) = c.expr(slot).filter(|_| !places.is_empty()) {
+        c.run.change_to(Mode::Set, &e, [Value::Queue(left)].into_iter().collect(), true);
+    }
+    out
+}
+fn some_places(len: usize, n: usize) -> Vec<usize> {
+    let mut all: Vec<usize> = (0..len).collect();
+    let mut out = vec![];
+    while out.len() < n && !all.is_empty() {
+        out.push(all.swap_remove(host::random(0, all.len() as i64 - 1) as usize));
+    }
+    out
+}
+fn script_of(c: &mut C, slot: usize) -> Option<Option<String>> {
+    // nothing was said, or the name of a file
+    let Some(e) = c.expr(slot) else { return Some(None) };
+    let name = c.run.one(&e)?.show().to_lowercase();
+    Some(Some(name.trim_end_matches(".sk").to_owned()))
+}
+
 pub fn rows(t: &mut Table) {
     t.group("Lists");
     t.effect(&["copy %objects% [in]to %objects%"], "Copies a list with its indices.", "copy {_old::*} to {_new::*}", copy);
@@ -126,6 +155,7 @@ pub fn rows(t: &mut Table) {
         match &v[..] {
             [one @ (Value::Item(_) | Value::Slot(..))] => one.item().map_or(0.0, |i| if i.item.is_empty() { 0.0 } else { i.item.amount() as f64 }),
             [Value::Inv(i)] => i.size() as f64,
+            [Value::Queue(q)] => q.len() as f64,
             v => v.len() as f64,
         }
     });
@@ -151,19 +181,17 @@ pub fn rows(t: &mut Table) {
         e.map(|e| c.run.indices(&e)).unwrap_or_default()
     });
     t.expression(&["[the] (first|last:last) element [out] of %objects%", "[the] (first|last:last) (value|item|thing|entry) (of|in) %objects%"], ANY, Many::One, "The first or last value.", "send first element of {list::*}", |c| {
-        let v = c.vals(0);
-        if c.tag("last") { v.last().cloned() } else { v.first().cloned() }
+        let last = c.tag("last");
+        taken(c, 0, |n| if last { n.checked_sub(1).into_iter().collect() } else { (0..n.min(1)).collect() })
     })
     .like(0);
     t.expression(&["[the] (first|last:last) %number% elements [out] (of|in) %objects%"], ANY, Many::Many, "Some values from the start or end.", "loop first 10 elements of {_top::*}:\n    send loop-value", |c| {
-        let (n, v) = (c.int(0).unwrap_or(0).max(0) as usize, c.vals(1));
-        let skip = if c.tag("last") { v.len().saturating_sub(n) } else { 0 };
-        v.into_iter().skip(skip).take(n).collect::<Vec<_>>()
+        let (n, last) = (c.int(0).unwrap_or(0).max(0) as usize, c.tag("last"));
+        taken(c, 1, |len| if last { (len.saturating_sub(n)..len).collect() } else { (0..n.min(len)).collect() })
     })
     .like(1);
     t.expression(&["[a] random element [out] (of|in) %objects%", "[a] random value [out] (of|in) %objects%"], ANY, Many::One, "One of the values by chance.", "give player random element of diamond, emerald and gold ingot", |c| {
-        let v = c.vals(0);
-        if v.is_empty() { None } else { at(v.clone(), host::random(1, v.len() as i64)) }
+        taken(c, 0, |n| some_places(n, 1))
     })
     .like(0);
     t.expression(&["[a] random %*object% [out] of %objects%"], ANY, Many::One, "One of the values by chance.", "teleport player to random player of all players", |c| {
@@ -172,23 +200,21 @@ pub fn rows(t: &mut Table) {
     })
     .like(1);
     t.expression(&["%number% random elements [out] (of|in) %objects%"], ANY, Many::Many, "Some different values by chance.", "set {_winners::*} to 3 random elements of all players", |c| {
-        let (n, mut v) = (c.int(0).unwrap_or(0).max(0) as usize, c.vals(1));
-        let mut out = vec![];
-        while out.len() < n && !v.is_empty() {
-            out.push(v.swap_remove(host::random(0, v.len() as i64 - 1) as usize));
-        }
-        out
+        let n = c.int(0).unwrap_or(0).max(0) as usize;
+        taken(c, 1, |len| some_places(len, n))
     })
     .like(1);
     t.expression(&["[the] %number%(st|nd|rd|th) [last:[to] last] element [out] (of|in) %objects%", "element %number% (of|in) %objects%"], ANY, Many::One, "One value by its place.", "send 3rd element of {_top::*}", |c| {
-        let (n, v) = (c.num(0).unwrap_or(0.0) as i64, c.vals(1));
-        let n = if c.tag("last") { v.len() as i64 + 1 - n } else { n };
-        at(v, n)
+        let (n, last) = (c.num(0).unwrap_or(0.0) as i64, c.tag("last"));
+        taken(c, 1, |len| {
+            let n = if last { len as i64 + 1 - n } else { n };
+            usize::try_from(n - 1).ok().into_iter().collect()
+        })
     })
     .like(1);
     t.expression(&["[the] elements (from|between) %number% (to|and) %number% [out] (of|in) %objects%"], ANY, Many::Many, "A part of a list.", "loop elements from 11 to 20 of {_top::*}:\n    send loop-value", |c| {
         let (a, b) = (c.int(0).unwrap_or(1).max(1) as usize, c.int(1).unwrap_or(0).max(0) as usize);
-        c.vals(2).into_iter().take(b).skip(a - 1).collect::<Vec<_>>()
+        taken(c, 2, |len| (a - 1..b.min(len)).collect())
     })
     .like(2);
     t.expression(&["sorted %objects%"], ANY, Many::Many, "The values from small to big, or by the alphabet.", "loop sorted {names::*}:\n    send loop-value", |c| {
@@ -231,6 +257,63 @@ pub fn rows(t: &mut Table) {
     t.note(&["%objects% if <condition> else %objects%"], "One of two values.", "send \"on\" if {pvp} is true else \"off\"");
     t.note(&["whether <condition>"], "A condition as true or false.", "set {_sneaks} to whether player is sneaking");
     t.expression(&["(any [one]|one) of [the] %objects%"], ANY, Many::Many, "For conditions: one of them is enough.", "if any of {_x::*} is 5:\n    send \"yes\"", |c| c.vals(0)).like(0);
+
+    t.group("Queues and functions by name");
+    t.expression(&["[a] [new] queue [(of|with) %-objects%]"], QUEUE, Many::One, "A list in one value. What you ask for with `first element of`, `last 3 elements of` and so on is taken out of it. Good for things to do one after another.", "set {jobs} to a new queue of \"stone\" and \"iron\"\nadd \"gold\" to {jobs}\nsend \"%first element of {jobs}%\"", |c| Value::Queue(c.vals(0).into_vec().into()));
+    t.expression(&["[the] (start|end:end) of %queue%"], ANY, Many::One, "The first or last value of a queue. Reading takes it out, `add` puts something there.", "add \"first of all\" to the start of {jobs}\nsend \"%end of {jobs}%\"", |c| {
+        let end = c.tag("end");
+        taken(c, 0, |n| if end { n.checked_sub(1).into_iter().collect() } else { (0..n.min(1)).collect() })
+    })
+    .changed(ANY, |c, mode, new| {
+        let Some(Value::Queue(q)) = c.one(0) else { return };
+        let (mut q, end) = (q.to_vec(), c.tag("end"));
+        if !matches!(mode, Mode::Add) && !q.is_empty() {
+            let at = if end { q.len() - 1 } else { 0 };
+            if matches!(mode, Mode::Set | Mode::Delete | Mode::Reset) || new.iter().any(|n| equal(n, &q[at]) == Some(true)) {
+                q.remove(at);
+            }
+        }
+        if matches!(mode, Mode::Add | Mode::Set) {
+            let at = if end { q.len() } else { 0 };
+            q.splice(at..at, new.iter().cloned());
+        }
+        if let Some(e) = c.expr(0) {
+            c.run.change_to(Mode::Set, &e, [Value::Queue(q.into())].into_iter().collect(), true);
+        }
+    });
+    t.expression(&["(de|un)queued %queue%", "unrolled %queue%"], ANY, Many::Many, "All values of a queue as a list; they stay in the queue.", "loop unrolled {jobs}:\n    send \"%loop-value%\"", |c| if let Some(Value::Queue(q)) = c.one(0) { q.to_vec() } else { vec![] });
+    t.expression(
+        &["[(the|a)] function [named] %text% [(in|from) %-script%]", "[the] functions [named] %texts% [(in|from) %-script%]", "[(all [[of] the]|the)] functions (in|from) %script%"],
+        FUNC,
+        Many::Many,
+        "Functions as values, to run them later with `run`. Without that name it is not set.",
+        "set {_f} to the function named \"max\"\nset {_x} to result of {_f} with arguments 5 and 7",
+        |c| {
+            let all = c.pattern() == 2;
+            let Some(file) = script_of(c, if all { 0 } else { 1 }) else { return vec![] };
+            let fits = |s: &str| file.as_ref().is_none_or(|f| s.to_lowercase().trim_end_matches(".sk") == *f);
+            if all {
+                let list = crate::script::scripts();
+                return list.iter().filter(|s| fits(&s.name)).flat_map(|s| &s.functions).map(|f| Value::Function(f.name.clone())).collect();
+            }
+            let find = |n: &Rc<str>| match crate::script::function(n) {
+                Some(f) => fits(&f.script).then(|| Value::Function(f.name.clone())),
+                None => Table::all().functions.iter().find(|f| f.name.eq_ignore_ascii_case(n) && file.is_none()).map(|f| Value::Function(f.name.into())),
+            };
+            c.texts(0).iter().filter_map(find).collect()
+        },
+    )
+    .many = Many::As(0);
+    t.effect(&["(run|execute) %function% [with arg[ument][s] %-objects%]"], "Runs a function that was found by its name. Values joined with `and` are one argument each.", "run function named \"reward\" with arguments player and 5", |c| {
+        let Some(Value::Function(f)) = c.one(0) else { return };
+        let args = c.expr(1);
+        crate::run::call_by_name(c.run, &f, args.as_deref());
+    });
+    t.expression(&["[the] result[s] of [(running|executing)] %function% [with arg[ument][s] %-objects%]"], ANY, Many::Unknown, "Runs a function that was found by its name and gives what it returns.", "send \"%result of function named \"min\" with arguments 3 and 2%\"", |c| {
+        let Some(Value::Function(f)) = c.one(0) else { return Vals::new() };
+        let args = c.expr(1);
+        crate::run::call_by_name(c.run, &f, args.as_deref())
+    });
 
     t.group("Numbers and chance");
     t.note(&["%number% + %number%", "%number% - %number%", "%number% * %number%", "%number% / %number%", "%number% ^ %number%", "(...)"], "Calculating, also with times, dates and vectors. `+` joins texts.", "set {_x} to (5 + 3) * 2");
@@ -412,7 +495,8 @@ pub fn last(t: &mut Table) {
     });
     t.check(&["%objects% {is} empty"], "Is nothing in it? For lists, texts, inventories and slots.", "if player's tool is empty:\n    send \"Your hand is empty\"", |v, _| match v {
         Value::Text(t) => t.is_empty(),
-        Value::Inv(i) => (0..i.size()).all(|n| i.get(n).is_none_or(|i| i.is_empty())),
+        Value::Inv(i) => i.filled().is_empty(),
+        Value::Queue(q) => q.is_empty(),
         v => v.item().is_some_and(|i| i.item.is_empty() || i.id() == "air"),
     });
     t.condition(&["%objects% ((contain|have|include)[s]|has) %objects%", "%objects% not:(doesn't|does not|don't|do not) (contain|have|include) %objects%"], "Is something in a list, a text or an inventory?", "if {members::*} contains player:\n    send \"You are a member\"", |c| {
@@ -424,6 +508,11 @@ pub fn last(t: &mut Table) {
             inside.iter().any(|i| match i {
                 Value::Inv(inv) => w.iter().filter_map(Value::item).any(|w| count(inv, &w) >= w.item.amount().max(1)),
                 Value::Player(p) if !list && w.iter().any(|w| w.item().is_some()) => w.iter().filter_map(Value::item).any(|w| count(&value::Inv::Player(*p), &w) >= w.item.amount().max(1)),
+                Value::Block(world, p, _) if w.iter().any(|w| w.item().is_some()) && !w.iter().any(|w| matches!(w, Value::Block(..))) => {
+                    let inv = world.block(*p).container().map(value::Inv::World);
+                    inv.is_some_and(|inv| w.iter().filter_map(Value::item).any(|w| count(&inv, &w) >= w.item.amount().max(1)))
+                }
+                Value::Queue(q) => q.iter().any(|i| w.iter().any(|w| equal(i, w) == Some(true))),
                 Value::Text(t) if !list => w.iter().any(|w| t.to_lowercase().contains(&w.show().to_lowercase())),
                 i => w.iter().any(|w| equal(i, w) == Some(true)),
             })
@@ -478,7 +567,7 @@ pub fn last(t: &mut Table) {
 pub fn count(inv: &value::Inv, what: &value::ItemValue) -> i32 {
     match inv {
         value::Inv::Player(p) => p.items().iter().filter(|(_, i)| what.matches(i)).map(|(_, i)| i.amount()).sum(),
-        inv => (0..inv.size()).filter_map(|n| inv.get(n)).filter(|i| !i.is_empty() && what.matches(i)).map(|i| i.amount()).sum(),
+        inv => inv.filled().iter().filter(|(_, i)| what.matches(i)).map(|(_, i)| i.amount()).sum(),
     }
 }
 

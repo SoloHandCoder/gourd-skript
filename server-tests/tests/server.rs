@@ -572,6 +572,171 @@ on food level change:
 }
 
 #[test]
+fn chests_signs_and_drops() {
+    let script = r#"
+command /chest:
+	trigger:
+		set {_b} to block at location(3, -60, 3, world "world")
+		set block at {_b} to chest
+		add 5 diamonds and 70 dirt to inventory of {_b}
+		set slot 26 of inventory of {_b} to stick
+		remove 2 diamonds from {_b}
+		send "has %amount of diamond in inventory of {_b}% %number of items in {_b}'s inventory%"
+		loop items in inventory of {_b}:
+			add 1 to {_n::%loop-item%}
+		send "kinds %indices of {_n::*}%"
+		loop all dirt in inventory of {_b}:
+			set loop-slot to gold ingot
+		if {_b} contains 2 gold ingots:
+			send "gold %amount of dirt in inventory of {_b}%"
+		if inventory of {_b} can hold 1400 stone:
+			send "holds"
+		if inventory of {_b} can hold 1500 stone:
+			send "wrong"
+		open {_b}'s inventory to player
+		wait 2 ticks
+		send "looks at %player's current inventory% %size of viewers of {_b}'s inventory%"
+		clear inventory of {_b}
+		if inventory of {_b} is empty:
+			send "all gone"
+		add 3 apples to player's ender chest
+		send "ender %amount of apple in player's ender chest%"
+command /sign:
+	trigger:
+		set {_b} to block at location(5, -60, 5, world "world")
+		set block at {_b} to oak sign
+		set line 1 of {_b} to "&2[Heal]"
+		set the second line of the back side of {_b} to "back"
+		make {_b} have glowing text
+		if {_b} has glowing text:
+			send "glows %uncolored line 1 of {_b}% %line 2 of back of {_b}% %number of lines of {_b}%"
+on sign change:
+	if line 1 is "no":
+		cancel event
+		send "not allowed"
+	else:
+		set line 1 to "&4%line 1%!"
+		wait 2 ticks
+		send "wrote %join lines of event-block with ","%"
+command /torch <text>:
+	trigger:
+		set {-what} to arg-1
+		set block at location(8, -60, 8, world "world") to torch
+		send "drops here %drops of block at location(8, -60, 8, world "world")%"
+on break of torch:
+	send "drops %drops% and %experience%"
+	if {-what} is "none":
+		cancel drops
+	else if {-what} is "more":
+		add 2 diamonds to drops
+		remove torch from drops
+		set experience to 9
+	send "then %drops% and %experience%"
+on item spawn:
+	broadcast "comes %event-item%"
+on death of cow:
+	set drops to 4 emeralds
+command /cow:
+	trigger:
+		clear all dropped items
+		spawn cow at location(10, -60, 10, world "world")
+		send "a cow"
+on swap hands:
+	cancel event
+	send "keeps %event-item%"
+"#;
+    let (_f, _s, mut a) = play("chests", script);
+    asks(&mut a, "chest", "has 3 4");
+    says(&mut a, "gold 0");
+    says(&mut a, "holds");
+    window(&mut a);
+    says(&mut a, "looks at inventory of chest 1");
+    says(&mut a, "all gone");
+    says(&mut a, "ender 3");
+    assert!(!a.log.iter().any(|p| String::from_utf8_lossy(&p.1).contains("wrong")));
+    asks(&mut a, "sign", "glows [Heal] back 4");
+    a.command("tp 5 -60 7");
+    a.wait(s2c::PLAYER_POSITION).unwrap();
+    let write = |a: &mut Bot, first: &str| {
+        a.click_block((5, -60, 5), 1);
+        a.wait(s2c::OPEN_SIGN_EDITOR).unwrap();
+        a.send(Packet::new(c2s::SIGN_UPDATE).pos((5, -60, 5)).string(first).string("two").string("").string("&a").varint(1));
+    };
+    write(&mut a, "no");
+    says(&mut a, "not allowed");
+    write(&mut a, "yes");
+    says(&mut a, "wrote yes!,two,,&a");
+    let torch = |a: &mut Bot, what: &str, says_: &str| {
+        asks(a, &format!("torch {what}"), "drops here torch");
+        a.dig(0, (8, -60, 8), 1);
+        says(a, "drops torch and 0");
+        says(a, says_);
+    };
+    torch(&mut a, "none", "then <none> and");
+    torch(&mut a, "more", "then 2 diamond");
+    says(&mut a, "comes 2 diamond");
+    asks(&mut a, "cow", "a cow");
+    asks(&mut a, "kill @e[type=cow]", "comes 4 emerald");
+    a.dig(8, (0, 0, 0), 0);
+    says(&mut a, "keeps ");
+}
+
+#[test]
+fn hidden_players_and_tab() {
+    let script = r#"
+command /vanish:
+	trigger:
+		hide player from all players
+		send "hidden"
+command /back:
+	trigger:
+		reveal player to all players
+command /see <player>:
+	trigger:
+		if player can see arg-1:
+			send "sees %hidden players of player%"
+		else:
+			send "misses %hidden players of player%"
+command /warp:
+	subcommand set <text>:
+		permission: warp.set
+		trigger:
+			send "set %arg-1%"
+	subcommand <text> [<player>]:
+		suggestions:
+			set suggestions of arg-1 to "spawn" and "shop"
+		trigger:
+			send "off to %arg-1% %arg-2%"
+on tab complete of "/warp":
+	remove "shop" from tab completions
+	add "sea" to tab completions
+"#;
+    let (_f, s, mut a) = play("hidden", script);
+    let mut b = Bot::join(s.addr, "Bobby").unwrap();
+    let complete = |b: &mut Bot, text: &str| -> Vec<String> {
+        b.send(Packet::new(c2s::COMMAND_SUGGESTION).varint(7).string(text));
+        let d = b.wait(s2c::COMMAND_SUGGESTIONS).unwrap();
+        let mut p = Reader::new(&d);
+        (0..3).for_each(|_| drop(p.varint().unwrap()));
+        let mut all: Vec<_> = (0..p.varint().unwrap()).map(|_| (p.string(1000).unwrap().to_string(), p.bool().unwrap()).0).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(complete(&mut b, "/warp s"), ["sea", "set", "spawn"]);
+    assert_eq!(complete(&mut b, "/warp shop "), ["Alice", "Bobby", "sea"]);
+    asks(&mut b, "see Alice", "sees");
+    asks(&mut a, "vanish", "hidden");
+    b.wait(s2c::PLAYER_INFO_REMOVE).unwrap();
+    asks(&mut b, "see Alice", "misses Alice");
+    assert_eq!(complete(&mut b, "/warp shop "), ["Bobby", "sea"]);
+    asks(&mut b, "warp set home", "set home");
+    asks(&mut b, "warp shop", "off to shop");
+    a.command("back");
+    b.wait(s2c::PLAYER_INFO_UPDATE).unwrap();
+    asks(&mut b, "see Alice", "sees");
+}
+
+#[test]
 fn example_scripts_run() {
     let f = Folder::new("examples", &[]);
     for e in std::fs::read_dir(repo().join("examples")).unwrap().flatten() {

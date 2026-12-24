@@ -1,7 +1,18 @@
 //! What scripts can react to. `server.rs` starts them.
-use crate::syntax::{Source, Table};
+use crate::run::{C, Expr};
+use crate::syntax::{Many, Mode, Source, Table};
 use crate::types::*;
 use crate::value::Value;
+
+/// Which argument of a command is meant.
+fn argument(c: &C) -> Option<usize> {
+    let e = c.expr(0)?;
+    if let Expr::Arg(n, ..) = *e {
+        return Some(n);
+    }
+    crate::run::complain(format!("{}: only arguments such as arg-1 have suggestions", c.run.place()));
+    None
+}
 
 pub fn rows(t: &mut Table) {
     t.group("Players");
@@ -52,7 +63,7 @@ pub fn rows(t: &mut Table) {
     )
     .cancellable()
     .filter(|c| c.tag("any") || c.pattern() == 1 || c.ev("turned").is_some() == c.tag("rotate"));
-    t.event(&["[player] teleport[ing]"], Source::Teleport, "player:player, past location|old location:location, new location:location", "Someone was moved far in one moment. Gourd only shows this after it happened.", "on teleport:\n    play sound \"entity.enderman.teleport\" to player");
+    t.event(&["[player] teleport[ing]"], Source::Teleport, "player:player, past location|old location:location, new location:location=", "Someone is moved somewhere else, by a command, a portal, an ender pearl or a script.", "on teleport:\n    play sound \"entity.enderman.teleport\" to player").cancellable();
     t.event(&["[player] jump[ing]"], Source::Jump, "player:player", "Someone jumps.", "on jump:\n    chance of 1%:\n        send \"Boing\"");
     t.event(&["[player] toggl(e|ing) sneak", "[player] sneak toggl(e|ing)", "[player] sneak[ing]"], Source::Sneak, "player:player, sneaking:boolean", "Someone starts or stops sneaking.", "on sneak toggle:\n    if player is sneaking:\n        send \"Shh\"");
     t.event(&["[player] toggl(e|ing) sprint", "[player] sprint toggl(e|ing)", "[player] sprint[ing]"], Source::Sprint, "player:player, sprinting:boolean", "Someone starts or stops running.", "on sprint toggle:\n    send \"Run\"");
@@ -64,12 +75,31 @@ pub fn rows(t: &mut Table) {
         "Someone selects another hotbar slot.",
         "on tool change:\n    send action bar \"%player's tool%\" to player",
     );
-    t.event(&["[player] game[ ]mode change [to %-gamemodes%]"], Source::GameMode, "player:player, gamemode|new gamemode:gamemode, past gamemode|old gamemode:gamemode", "The game mode of someone changed.", "on gamemode change to creative:\n    broadcast \"%player% can build now\"").filter(|c| c.fits(0, "gamemode"));
+    t.event(&["[player] game[ ]mode change [to %-gamemodes%]"], Source::GameMode, "player:player, gamemode|new gamemode:gamemode, past gamemode|old gamemode:gamemode", "The game mode of someone changes.", "on gamemode change to creative:\n    broadcast \"%player% can build now\"").cancellable().filter(|c| c.fits(0, "gamemode"));
     t.event(&["[player] level (change|up:up|down:down)"], Source::Level, "player:player, new level|level:number, old level|past level:number", "The experience level of someone changed.", "on level up:\n    send \"&aLevel %new level%!\"").filter(|c| {
         let (new, old) = (c.ev("new level").and_then(|v| v.num()), c.ev("old level").and_then(|v| v.num()));
         !(c.tag("up") && new <= old || c.tag("down") && new >= old)
     });
-    t.event(&["[player] (food|hunger) (level|met(er|re)|bar) chang(e|ing)"], Source::Food, "player:player, new food level:number, old food level:number", "Someone eats or gets hungry. Cancelling puts the food back.", "on food level change:\n    cancel event").cancellable();
+    t.event(&["[player] (food|hunger) (level|met(er|re)|bar) chang(e|ing)"], Source::Food, "player:player, new food level|food level:number=, old food level:number", "Someone eats or gets hungry.", "on food level change:\n    cancel event").cancellable();
+    t.event(&["[player] (level progress|[e]xp|experience) (change|update|increase|gain)", "[player] (gain|receive)[ing] (experience|xp)"], Source::GainXp, "player:player, experience|event-experience|xp|gained experience:number=", "Someone gets experience points.", "on xp change:\n    set event-experience to event-experience * 2").cancellable();
+    t.event(&["bed enter[ing]", "[player] enter[ing] [a] bed"], Source::EnterBed, "player:player, block|bed:block", "Someone goes to bed.", "on bed enter:\n    cancel event\n    send \"No time to sleep\" to player").cancellable();
+    t.event(&["bed leav(e|ing)", "[player] leav(e|ing) [a] bed"], Source::LeaveBed, "player:player", "Someone gets up.", "on bed leave:\n    send \"Good morning\" to player");
+    t.event(
+        &["tab complet(e|ion|ing) [(of|for) %-texts%]"],
+        Source::TabComplete,
+        "player:player, command:text, full input|buffer:text, current input:text, tab completions|completions|suggestions:texts=",
+        "Someone types a command of a script and needs suggestions. Better use `suggestions:` in the command.",
+        "on tab complete of \"/pay\":\n    remove \"%player%\" from tab completions",
+    )
+    .cancellable()
+    .filter(|c| {
+        let name = c.ev("command").map(|v| v.show().to_string()).unwrap_or_default();
+        !c.has(0) || c.texts(0).iter().any(|t| t.trim_start_matches('/').eq_ignore_ascii_case(&name))
+    });
+    t.event(&["[player] advancement [complete|earn|made] [%-texts%]"], Source::Advancement, "player:player, advancement:text", "Someone made an advancement.", "on advancement \"story/mine_diamond\":\n    give player 5 gold ingots").filter(|c| {
+        let made = c.ev("advancement").map(|v| v.show().to_string()).unwrap_or_default();
+        !c.has(0) || c.texts(0).iter().any(|t| t.trim_start_matches("minecraft:") == made.trim_start_matches("minecraft:"))
+    });
     t.event(&["[player] world chang(e|ing)", "[player] chang(e|ing) world[s]"], Source::WorldChange, "player:player, past world|old world:world, new world:world", "Someone came into another world.", "on world change:\n    send \"You are in %player's world% now\"");
 
     t.group("Clicks, blocks and items");
@@ -89,7 +119,7 @@ pub fn rows(t: &mut Table) {
         let left = c.ev("left").is_some();
         !(c.tag("right") && left || c.tag("left") && !left) && (!c.has(on) || c.fits(on, "block") || c.fits(on, "entity")) && c.fits(with, "item")
     });
-    t.event(&["[block] (break[ing]|min(e|ing)) [[of] %-items%]"], Source::BlockBreak, "player:player, block|broken block|mined block:block", "Someone breaks a block.", "on break of diamond ore:\n    broadcast \"%player% found diamonds!\"").cancellable().filter(|c| c.fits(0, "block"));
+    t.event(&["[block] (break[ing]|min(e|ing)) [[of] %-items%]"], Source::BlockBreak, "player:player, block|broken block|mined block:block, drops:items=, dropped experience|experience|xp|event-experience:number=", "Someone breaks a block. `drops` and `experience` are what comes out of it; both can be changed.", "on break of diamond ore:\n    broadcast \"%player% found diamonds!\"").cancellable().filter(|c| c.fits(0, "block"));
     t.event(&["[block] (plac(e|ing)|build[ing]) [[of] %-items%]"], Source::BlockPlace, "player:player, block|placed block:block", "Someone places a block.", "on place of tnt:\n    cancel event\n    send \"&cNo TNT here\"").cancellable().filter(|c| c.fits(0, "block"));
     t.event(&["[block] damag(e|ing) [of] %items%", "block (damag(e|ing)|hit[ting])", "(start|begin) (break|min)ing"], Source::HitBlock, "player:player, block|damaged block:block, item:item", "Someone begins to break a block.", "on block damage:\n    if block is bedrock:\n        send \"No way\"").cancellable().filter(|c| c.pattern() > 0 || c.fits(0, "block"));
     t.event(&["[player] drop[ping] [[of] %-items%]"], Source::Drop, "player:player, item|dropped item:item", "Someone throws an item away.", "on drop of diamond:\n    cancel event").cancellable().filter(|c| c.fits(0, "item"));
@@ -103,12 +133,41 @@ pub fn rows(t: &mut Table) {
     )
     .cancellable()
     .filter(|c| c.fits(0, "item"));
-    t.event(&["[player] inventory clos(e|ing)", "[player] clos(e|ing) [of] [an] inventory"], Source::InventoryClose, "player:player, inventory:inventory", "Someone closes a menu of a script.", "on inventory close:\n    send \"Bye\"");
-    t.event(&["[player] inventory open[ed|ing]", "[player] open[ing] [of] [an] inventory"], Source::InventoryOpen, "player:player, inventory:inventory", "A menu of a script opens.", "on inventory open:\n    play sound \"block.chest.open\" to player");
+    t.event(&["[player] inventory clos(e|ing)", "[player] clos(e|ing) [of] [an] inventory"], Source::InventoryClose, "player:player, inventory:inventory, block:block", "Someone closes a chest or a menu of a script.", "on inventory close:\n    send \"Bye\"");
+    t.event(&["[player] inventory open[ed|ing]", "[player] open[ing] [of] [an] inventory"], Source::InventoryOpen, "player:player, inventory:inventory, block:block", "Someone opens a chest, a furnace and so on, or a menu of a script. `event-block` is the chest.", "on inventory open:\n    if event-block is an ender chest:\n        cancel event").cancellable();
     t.event(&["[player] ((eat|drink)[ing]|consum(e|ing)) [[of] %-items%]"], Source::Consume, "player:player, item|consumed item:item", "Someone finishes eating or drinking.", "on consume of golden apple:\n    broadcast \"%player% feels strong\"").cancellable().filter(|c| c.fits(0, "item"));
     t.event(&["[player] (arm swing[ing]|swing[ing] arm|swing[ing])"], Source::Swing, "player:player, item:item", "Any left click, also into the air.", "on arm swing:\n    send action bar \"Swoosh\" to player");
 
+    t.event(&["swap[ping of] [(hand|held)] item[s]", "[player] swap[ping] [of] hand[s] [item[s]]"], Source::SwapHands, "player:player, item|hand item|main hand item:item, off hand item:item", "Someone presses the key that swaps the items of both hands. Good as a key for menus. `item` is what they hold now.", "on swap hand items:\n    cancel event\n    send \"No\" to player").cancellable();
+    t.event(
+        &["sign (chang[e]|edit)[ing]", "[player] (chang[e]|edit)[ing] [a] sign"],
+        Source::SignEdit,
+        "player:player, block|sign:block, front:boolean, line 1|1st line|first line:text=, line 2|2nd line|second line:text=, line 3|3rd line|third line:text=, line 4|4th line|fourth line:text=",
+        "Someone wrote on a sign. The lines can be changed.",
+        "on sign change:\n    if line 1 is \"[shop]\":\n        set line 1 to \"&2[Shop]\"\n        set line 4 to \"&8%player%\"",
+    )
+    .cancellable();
+    t.event(&["[player] craft[ing] [[of] %-items%]"], Source::Craft, "player:player, item|crafted item:item", "Someone took something out of a crafting table or their own crafting slots.", "on craft of diamond sword:\n    broadcast \"%player% is armed\"").filter(|c| c.fits(0, "item"));
+    t.event(&["[item] enchant[ing]"], Source::Enchant, "player|enchanter:player, item|enchanted item|enchant item:item, enchantment cost|enchanting cost:number", "Someone enchanted an item at an enchanting table.", "on enchant:\n    send \"Magic!\" to player");
+    t.event(&["[player] tool break[ing]", "[player] break[ing] (a|the|) tool"], Source::ToolBreak, "player:player, item|tool:item", "The tool of someone broke.", "on tool break:\n    send \"Make a new one\" to player");
+    t.event(&["bucket fill[ing]", "[player] fill[ing] [a] bucket", "bucket empty[ing]", "[player] empty[ing] [a] bucket"], Source::Bucket, "player:player, block:block, item|bucket:item, fill:boolean", "Someone takes up water, lava and so on, or pours it out.", "on bucket empty:\n    if event-item is lava bucket:\n        cancel event").cancellable().filter(|c| c.ev("fill").is_some() == (c.pattern() < 2));
+    t.event(&["(item spawn[ing]|spawn[ing] of item) [[of] %-items%]"], Source::ItemSpawn, "entity|dropped item:entity, item:item", "An item comes to lie on the ground.", "on item spawn of rotten flesh:\n    cancel event").cancellable().filter(|c| c.fits(0, "item"));
+    t.event(&["[player] (fish[ing]|fish[ing] catch|fish caught) [[of] %-items%]"], Source::Fish, "player:player, item|caught item|fish:item", "Someone catches something with a fishing rod.", "on fishing:\n    send \"A %event-item%!\" to player").cancellable().filter(|c| c.fits(0, "item"));
+    t.event(&["(step[ping] on|tripping) [a] (pressure plate|button|trip[wire])", "[a] (pressure plate|trip[wire]) (step|press|trip)[ping|ing]"], Source::StepOn, "entity:entity, player:player, block:block", "Someone or a mob steps on a pressure plate or tripwire.", "on stepping on a pressure plate:\n    send \"Click\" to player").cancellable();
+    t.event(&["[block] (burn[ing])  [[of] %-items%]"], Source::BlockBurn, "block:block", "Fire destroys a block.", "on burn of oak log:\n    cancel event").cancellable().filter(|c| c.fits(0, "block"));
+    t.event(&["[block] ignit(e|ion|ing)"], Source::Ignite, "block:block, player:player", "Fire begins somewhere; `block` is where the fire will be.", "on ignition:\n    cancel event").cancellable();
+    t.event(&["(grow[th]|growing) [of %-items%]"], Source::Grow, "block:block", "A plant or tree grows. The block is still as it was before.", "on grow of wheat:\n    chance of 50%:\n        cancel event").cancellable().filter(|c| c.fits(0, "block"));
+    t.event(&["leaves decay[ing]"], Source::LeavesDecay, "block:block", "Leaves without a tree fall off.", "on leaves decay:\n    cancel event").cancellable();
+
     t.group("Mobs and fights");
+    t.event(&["heal[ing] [of %-entitytypes%] [by <.+>]"], Source::Heal, "entity|healed entity:entity, heal amount|health amount|healing amount:number=", "Someone or a mob gets health back, in hearts.", "on healing of player:\n    set heal amount to 1").cancellable().filter(|c| c.fits(0, "entity"));
+    t.event(&["[projectile] (shoot|launch)[ing] [[of] %-entitytypes%]"], Source::Shoot, "projectile|entity:entity, shooter|attacker:entity", "An arrow, snowball, potion and so on flies off.", "on shoot:\n    if projectile is an arrow:\n        ignite projectile").cancellable().filter(|c| c.fits(0, "projectile"));
+    t.event(&["[entity] target[ing] [[by] %-entitytypes%]"], Source::Target, "entity|attacker|mob:entity, target|victim|targeted entity:entity", "A mob decides to attack someone.", "on target:\n    if target is op:\n        cancel event").cancellable().filter(|c| c.fits(0, "entity"));
+    t.event(&["[entity] tam(e|ing) [of %-entitytypes%]"], Source::Tame, "player|tamer:player, entity:entity", "Someone tames an animal.", "on tame:\n    send \"A friend!\" to player").cancellable().filter(|c| c.fits(0, "entity"));
+    t.event(&["vehicle enter", "enter[ing] [a] vehicle", "mount[ing]"], Source::Mount, "entity|rider:entity, player:player, vehicle:entity", "Someone gets on a horse, boat, minecart and so on.", "on vehicle enter:\n    send \"Hold tight\" to event-entity").cancellable();
+    t.event(&["vehicle exit", "exit[ing] [a] vehicle", "dismount[ing]"], Source::Dismount, "entity|rider:entity, player:player, vehicle:entity", "Someone gets off again. The key can be stopped with `cancel event`.", "on dismount:\n    if vehicle is a boat:\n        cancel event").cancellable();
+    t.event(&["vehicle move", "[player] rid(e|ing)"], Source::RideMove, "player:player, vehicle|entity:entity, past location|old location:location, new location:location", "Someone moves with a horse, boat and so on. This happens very often.", "on vehicle move:\n    if block below vehicle is ice:\n        make player dismount").cancellable();
+    t.event(&["lightning [strike]"], Source::Lightning, "location:location", "Lightning strikes.", "on lightning strike:\n    cancel event").cancellable();
     t.event(
         &["damag(e|ing) [of %-entitytypes%] [by %-entitytypes/items%]"],
         Source::Damage,
@@ -137,7 +196,7 @@ pub fn rows(t: &mut Table) {
     t.event(&["(server|skript) (stop|unload|disabl)(e|ing|ping|)"], Source::ServerStop, "", "The server stops.", "on server stop:\n    log \"Good night\"");
     t.event(&["every [real] %timespan% [in [world[s]] %-worlds%]"], Source::Every, "world:world", "Again and again.", "every 5 minutes:\n    broadcast \"&eDon't forget to vote!\"");
     t.event(&["at %time% real:(in real time|real time|(of|on) [the] server clock)", "at %time% [in [world[s]] %-worlds%]"], Source::At, "world:world", "At a time of day in the game, or in real life with `real time`.", "at 18:00:\n    broadcast \"The sun goes down\"");
-    t.event(&["weather change [to %-weathertypes%]"], Source::Weather, "weather|new weather:weather type, world:world", "The weather changed.", "on weather change to rain:\n    broadcast \"It rains\"").filter(|c| c.fits(0, "weather"));
+    t.event(&["weather change [to %-weathertypes%]"], Source::Weather, "weather|new weather:weather type, world:world", "The weather changes.", "on weather change to rain:\n    broadcast \"It rains\"").cancellable().filter(|c| c.fits(0, "weather"));
 
     // not for the guide: what commands and functions know
     t.group("");
@@ -149,12 +208,65 @@ pub fn rows(t: &mut Table) {
         "",
     );
     t.event(&["the function itself"], Source::None, "", "", "");
+    t.event(
+        &["the suggestions of a command"],
+        Source::None,
+        "sender|command sender|command-sender|commandsender|executor|the sender:player/console, player:player, command|label:text, full input|full command|input:text, current input|current argument:text",
+        "",
+        "",
+    );
 
     t.group("Events");
     t.control(&["(cancel:cancel|uncancel) [the] event"], "Stops what is about to happen, or allows it again. Not every event can be cancelled.", "on break:\n    if player isn't op:\n        cancel event", crate::syntax::Effect::Run(Box::new(|c| c.run.event.cancelled.set(c.tag("cancel")))));
+    t.expression(
+        &["[the] [command] (suggestions|tab completions) (of|for) %objects%", "%objects%'[s] [command] (suggestions|tab completions)"],
+        TEXT,
+        Many::Many,
+        "What Tab shows for an argument of a command, below `suggestions:`. The arguments before it are known there already. Without this, suggestions fit the type of the argument.",
+        "command /warp <text>:\n    suggestions:\n        set suggestions of arg-1 to \"spawn\", \"shop\" and \"arena\"\n    trigger:\n        send \"Off to %arg-1%\"",
+        |c| {
+            let Some(n) = argument(c) else { return vec![] };
+            c.run.event.suggestions.borrow().iter().find(|s| s.0 == n).map(|s| s.1.clone()).unwrap_or_default()
+        },
+    )
+    .changed(TEXT, |c, mode, new| {
+        let Some(n) = argument(c) else { return };
+        let mut all = c.run.event.suggestions.borrow_mut();
+        let at = all.iter().position(|s| s.0 == n);
+        if mode == Mode::Reset {
+            at.map(|i| all.remove(i));
+            return;
+        }
+        let at = at.unwrap_or_else(|| {
+            all.push((n, vec![]));
+            all.len() - 1
+        });
+        let list = &mut all[at].1;
+        let new = new.iter().map(|v| crate::text::uncolored(&v.show())).filter(|t| !t.is_empty());
+        match mode {
+            Mode::Set => *list = new.take(1000).collect(),
+            Mode::Add => list.extend(new.take(1000)),
+            Mode::Delete => list.clear(),
+            _ => new.for_each(|n| list.retain(|l| !l.eq_ignore_ascii_case(&n))),
+        }
+    });
     t.condition(&["[the] event {is} cancel[l]ed"], "Did a script cancel it before?", "if event is cancelled:\n    stop", |c| c.run.event.cancelled.get());
-    t.effect(&["(cancel|clear|delete) [the] (drops|items) [of [the] [event-]block]"], "The broken block drops nothing.", "on break of stone:\n    cancel drops", |c| c.run.event.set("no drops", [Value::Bool(true)].into_iter().collect()));
-    t.effect(&["(cancel|clear|delete) [the] (drops|items) of [the] (victim|dead|mob|entity|player)", "drop nothing"], "Someone who dies leaves nothing behind.", "on death of zombie:\n    drop nothing", |c| c.run.event.set("no drops", [Value::Bool(true)].into_iter().collect()));
+    t.effect(
+        &["(cancel|clear|delete) [the] drops [of (items:items|xp:([e]xp|experience[s]))]", "(cancel|clear|delete) [the] (items:item|xp:([e]xp|experience)) drops", "(cancel|clear|delete) [the] (drops|items) of [the] [event-](block|victim|dead|mob|entity|player)", "drop nothing"],
+        "A broken block or someone who dies leaves nothing behind.",
+        "on death of zombie:\n    drop nothing",
+        |c| {
+            let breaks = c.run.event.def.source == Source::BlockBreak;
+            if !c.tag("xp") {
+                c.run.event.set("drops", Default::default());
+            }
+            if breaks && !c.tag("items") {
+                c.run.event.set("dropped experience", Default::default());
+            } else if !breaks && !c.tag("items") && !c.tag("xp") {
+                c.run.event.set("no drops", [Value::Bool(true)].into_iter().collect());
+            }
+        },
+    );
     t.effect(&["(keep [the] inventory|set keep inventory to true)", "keep [the] (items|drops|experience[s]|xp)", "keep [the] (inventory|items|drops) and [the] (experience[s]|xp)"], "A player who dies keeps items and experience.", "on death of player:\n    keep inventory", |c| c.run.event.set("keep", [Value::Bool(true)].into_iter().collect()));
     t.effect(&["(hide|clear|delete) [the] (join|quit|leave|death) message"], "Nobody sees the message.", "on join:\n    clear join message", |c| {
         for n in ["join message", "quit message", "death message"] {
@@ -165,8 +277,10 @@ pub fn rows(t: &mut Table) {
         c.vals(0).iter().filter_map(|v| if let Value::Slot(_, n) = v { Some(*n) } else { None }).collect::<Vec<_>>()
     });
     let events = &mut t.events;
+    let suggestions = events.pop();
     let function = events.pop();
     let command = events.pop();
     t.in_function = function.map(|e| &*Box::leak(Box::new(e)));
+    t.suggestions = suggestions.map(|e| &*Box::leak(Box::new(e)));
     t.command = command.map(|e| &*Box::leak(Box::new(e)));
 }

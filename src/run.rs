@@ -101,6 +101,8 @@ pub enum Op {
     /// Forgets that many loops.
     Leave(usize),
     Wait(Rc<Expr>),
+    /// Runs what comes next after this time, and goes on at that place at once.
+    Later(Rc<Expr>, usize),
     /// Checks every tick, until the longest time is over.
     WaitUntil(Cond, Option<Rc<Expr>>, bool),
     Return(Option<Rc<Expr>>),
@@ -124,17 +126,23 @@ pub struct Event {
     pub vals: RefCell<Vec<(&'static str, Vals)>>,
     pub cancelled: Cell<bool>,
     pub args: Vec<Vals>,
+    /// Asks for what is too much work to know in advance, such as drops.
+    pub ask: Option<Ask>,
+    /// For the arguments with these numbers.
+    pub suggestions: RefCell<Vec<(usize, Vec<String>)>>,
 }
+pub type Ask = Rc<dyn Fn(&str) -> Option<Vals>>;
 impl Event {
     pub fn new(def: &'static EventDef) -> Self {
-        Self { def, vals: RefCell::default(), cancelled: Cell::new(false), args: vec![] }
+        Self { def, vals: RefCell::default(), cancelled: Cell::new(false), args: vec![], ask: None, suggestions: RefCell::default() }
     }
     pub fn with(self, name: &'static str, v: impl value::IntoVals) -> Self {
         self.vals.borrow_mut().push((name, v.vals()));
         self
     }
     pub fn get(&self, name: &str) -> Vals {
-        self.vals.borrow().iter().find(|v| v.0 == name).map(|v| v.1.clone()).unwrap_or_default()
+        let known = self.vals.borrow().iter().find(|v| v.0 == name).map(|v| v.1.clone());
+        known.or_else(|| self.ask.as_ref()?(name)).unwrap_or_default()
     }
     pub fn one(&self, name: &str) -> Option<Value> {
         self.get(name).into_iter().next()
@@ -285,7 +293,7 @@ impl Run {
     pub fn new(code: &Rc<Code>, event: Rc<Event>) -> Self {
         Self { event, locals: Vars::default(), code: code.clone(), at: 0, loops: vec![], until: None, result: Vals::new(), input: vec![] }
     }
-    fn place(&self) -> String {
+    pub fn place(&self) -> String {
         let line = self.code.ops.get(self.at.saturating_sub(1)).map_or(0, |o| o.1);
         format!("{}, line {line}", self.code.script)
     }
@@ -339,6 +347,11 @@ impl Run {
                     self.sleep((ms as u64 / 50).max(1));
                     return Vals::new();
                 }
+                Op::Later(time, end) => {
+                    let ms = if let Some(Value::Span(s)) = self.one(time) { s } else { 0 };
+                    self.copy().sleep((ms as u64 / 50).max(1));
+                    self.at = *end;
+                }
                 Op::WaitUntil(cond, longest, while_true) => {
                     if self.test(cond) == *while_true {
                         let now = TICK.get();
@@ -382,6 +395,11 @@ impl Run {
             self.place(),
             self.code.what
         ));
+    }
+    /// The same script at the same place, with variables of its own. Loops only know their current value.
+    fn copy(&self) -> Run {
+        let one = |l: &Loop| Loop { items: Items::Count(0), index: l.index.clone(), value: l.value.clone(), count: l.count, previous: l.previous.clone(), next: Some(None) };
+        Run { event: self.event.clone(), locals: self.locals.clone(), code: self.code.clone(), at: self.at, loops: self.loops.iter().map(one).collect(), until: None, result: Vals::new(), input: vec![] }
     }
     fn sleep(self, ticks: u64) {
         let id = WAIT_ID.get();
@@ -508,6 +526,11 @@ impl Run {
             Mode::Delete | Mode::Reset => self.vars(var.local, |s| s.set(&name, None)),
             Mode::Add | Mode::Remove | Mode::RemoveAll => {
                 let mut old = self.get_var(var).into_iter().next();
+                if let Some(Value::Queue(q)) = &old {
+                    let mut q = q.to_vec();
+                    change_list(&mut q, mode, new.into_iter().map(store).collect());
+                    return self.vars(var.local, |s| s.set(&name, Some(Value::Queue(q.into()))));
+                }
                 let op = if mode == Mode::Add { '+' } else { '-' };
                 for n in &new {
                     let start = match n {
@@ -755,6 +778,74 @@ impl Run {
             Cond::Any(all) => all.iter().any(|c| self.test(c)),
             Cond::Not(c) => !self.test(c),
             Cond::Value(e) => matches!(self.one(e), Some(Value::Bool(true))),
+        }
+    }
+}
+
+/// Adds to or removes from a queue or list.
+pub fn change_list(list: &mut Vec<Value>, mode: Mode, new: Vals) {
+    work((list.len() + new.len()) as u32 / 8);
+    for n in new {
+        let same = |v: &Value| value::equal(v, &n) == Some(true);
+        match mode {
+            Mode::Add => list.push(n),
+            Mode::Remove => {
+                if let Some(i) = list.iter().position(same) {
+                    list.remove(i);
+                }
+            }
+            _ => list.retain(|v| !same(v)),
+        }
+    }
+}
+/// Runs a function that was found by its name, one from a script or one that is always there.
+pub fn call_by_name(run: &mut Run, name: &str, given: Option<&Expr>) -> Vals {
+    let built_in = crate::syntax::Table::all().functions.iter().find(|f| f.name.eq_ignore_ascii_case(name));
+    let script = crate::script::function(name);
+    let signature = match (&script, built_in) {
+        (Some(f), _) => f.signature.clone(),
+        (_, Some(f)) => match crate::script::signature_of(f) {
+            Ok(s) => Rc::new(s),
+            Err(_) => return Vals::new(),
+        },
+        _ => {
+            complain(format!("{}: there is no function {name}()", run.place()));
+            return Vals::new();
+        }
+    };
+    // values joined with "and" are one argument each; so are those of a list if there are several parameters
+    let mut args: Vec<Option<Vec<(Rc<str>, Value)>>> = match given {
+        None => vec![],
+        Some(Expr::List(all, false)) if signature.parameters.len() > 1 => all.iter().map(|a| Some(run.indexed(a))).collect(),
+        Some(e) if signature.parameters.len() > 1 => run.indexed(e).into_iter().map(|v| Some(vec![v])).collect(),
+        Some(e) => vec![Some(run.indexed(e))],
+    };
+    if args.len() > signature.parameters.len() {
+        complain(format!("{}: the function {name}() takes {} arguments, not {}", run.place(), signature.parameters.len(), args.len()));
+        return Vals::new();
+    }
+    args.resize(signature.parameters.len(), None);
+    for (a, p) in args.iter_mut().zip(&signature.parameters) {
+        if let Some(v) = a {
+            v.retain(|v| v.1.to(p.ty).is_some());
+        }
+        if a.as_ref().is_none_or(Vec::is_empty) && p.default.is_none() && !p.optional {
+            complain(format!("{}: the function {name}() needs {} for \"{}\"", run.place(), p.ty, p.name));
+            return Vals::new();
+        }
+    }
+    match built_in.filter(|_| script.is_none()) {
+        Some(f) => {
+            let args = args.into_iter().zip(&signature.parameters).map(|(a, p)| match a {
+                Some(a) if !a.is_empty() => a.iter().filter_map(|v| v.1.to(p.ty)).collect(),
+                _ => p.default.as_ref().map(|d| run.eval(d)).unwrap_or_default(),
+            });
+            let args: Vec<Vals> = args.collect();
+            (f.run)(&args)
+        }
+        None => {
+            let event = run.event.clone();
+            call_function(name, args, &event)
         }
     }
 }

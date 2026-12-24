@@ -42,6 +42,9 @@ types! {
     SOUND 27 "sound" "sounds";
     PARTICLE 28 "particle" "particles";
     SCRIPT 29 "script" "scripts";
+    TAG 30 "minecraft tag" "minecraft tags" "minecrafttag" "minecrafttags" "tag" "tags";
+    QUEUE 31 "queue" "queues";
+    FUNC 32 "function" "functions" "executable" "executables";
 }
 pub const ANY: Ty = Ty((1 << 40) - 1);
 /// Who runs a command.
@@ -73,7 +76,7 @@ impl Ty {
             || from(PLAYER, ENTITY)
             || from(ENTITY, PLAYER)
             || from(BLOCK | SLOT, ITEM)
-            || from(PLAYER, INV)
+            || from(PLAYER | BLOCK, INV)
             || from(LOC, BLOCK)
     }
 }
