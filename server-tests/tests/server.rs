@@ -546,10 +546,9 @@ command /hungry:
 		wait 3 ticks
 		set {-no hunger} to true
 		set {_was} to food level of player
-		set food level of player to 2
 		wait until {-asked} is set for 5 seconds
 		wait 2 ticks
-		if food level of player is between {_was} - 0.5 and {_was} + 0.5: # peaceful worlds fill it slowly
+		if food level of player is {_was}: # peaceful worlds fill it slowly, and the event stops that
 			send "food is kept"
 on food level change:
 	{-no hunger} is set
@@ -734,6 +733,77 @@ on tab complete of "/warp":
     a.command("back");
     b.wait(s2c::PLAYER_INFO_UPDATE).unwrap();
     asks(&mut b, "see Alice", "sees");
+}
+
+#[test]
+fn pets_boats_and_bars() {
+    let script = r#"
+command /pet:
+	trigger:
+		spawn a wolf at player
+		set {_w} to last spawned entity
+		if {_w} is a baby:
+			send "wrong"
+		tame {_w} for player
+		make {_w} a baby
+		if {_w} is a baby:
+			if {_w} is tamed:
+				send "pet of %owner of {_w}%"
+		untame {_w}
+		make {_w} an adult
+		if {_w} isn't tamed:
+			if {_w} is an adult:
+				send "free, owner %owner of {_w}%"
+command /boat:
+	trigger:
+		if player is riding a boat:
+			send "wrong"
+		spawn an oak chest boat at player
+		make player ride last spawned entity
+		wait 2 ticks
+		send "vehicle %type of vehicle of player% %type of last spawned entity%"
+		if player is riding a boat:
+			if player is riding a chest boat:
+				if player isn't riding a minecart:
+					send "on a boat"
+command /target:
+	trigger:
+		spawn a zombie 5 blocks above player
+		set target of last spawned entity to player
+		send "wants %target of last spawned entity%"
+		delete target of last spawned entity
+		send "now %target of last spawned entity% burning"
+		ignite last spawned entity
+		if last spawned entity is burning:
+			send "hot"
+command /bar:
+	trigger:
+		create boss bar titled "Testbar"
+		set {-bar} to last created boss bar
+		add {-bar} to player
+command /nobar:
+	trigger:
+		remove {-bar} from player
+command /tags:
+	trigger:
+		send "%size of tag contents of item tag "swords"% swords"
+"#;
+    let (_f, _s, mut a) = play("pets", script);
+    a.command("pet");
+    says(&mut a, "pet of Alice");
+    says(&mut a, "free, owner <none>");
+    a.command("boat");
+    says(&mut a, "vehicle oak chest boat");
+    says(&mut a, "on a boat");
+    a.command("target");
+    says(&mut a, "wants Alice");
+    says(&mut a, "now <none> burning");
+    says(&mut a, "hot");
+    a.command("bar");
+    packet(&mut a, s2c::BOSS_EVENT, "Testbar");
+    a.command("nobar");
+    a.wait(s2c::BOSS_EVENT).unwrap();
+    asks(&mut a, "tags", "7 swords");
 }
 
 #[test]

@@ -5631,7 +5631,7 @@ set slot 4 of {_menu} to barrier named "&cClose"
 **The first free place**
 
 ```
-[the] first empty slot of %inventory/player%
+[the] first empty slot (of|in) %inventory/player%
 %inventory/player%'[s] first empty slot
 ```
 
@@ -6260,7 +6260,7 @@ send sea level in player's world
 **The names of all scripts that are on**
 
 ```
-[(all [[of] the]|the)] [loaded] scripts
+[(all [[of] the]|the)] [(loaded|enabled)] scripts
 ```
 
 Example:

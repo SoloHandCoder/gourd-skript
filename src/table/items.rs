@@ -354,7 +354,7 @@ pub fn rows(t: &mut Table) {
         let Some(inv) = c.inventory(i) else { return vec![] };
         c.vals(n).iter().filter_map(Value::num).filter(|n| *n >= 0.0 && (*n as usize) < inv.size()).map(|n| Value::Slot(inv.clone(), n as usize)).collect::<Vec<_>>()
     });
-    t.expression(&["[the] first empty slot of %inventory/player%", "%inventory/player%'[s] first empty slot"], SLOT, Many::One, "The first free place.", "set first empty slot of {_menu} to stone", |c| {
+    t.expression(&["[the] first empty slot (of|in) %inventory/player%", "%inventory/player%'[s] first empty slot"], SLOT, Many::One, "The first free place.", "set first empty slot of {_menu} to stone", |c| {
         let i = c.inventory(0)?;
         let n = {
             let filled = i.filled();

@@ -486,7 +486,7 @@ fn worlds(t: &mut Table) {
         let name = v.show().to_lowercase();
         crate::script::scripts().iter().any(|s| s.name.to_lowercase().trim_end_matches(".sk") == name.trim_end_matches(".sk"))
     });
-    t.expression(&["[(all [[of] the]|the)] [loaded] scripts"], TEXT, Many::Many, "The names of all scripts that are on.", "send \"%scripts%\"", |_| crate::script::scripts().iter().map(|s| s.name.clone()).collect::<Vec<_>>());
+    t.expression(&["[(all [[of] the]|the)] [(loaded|enabled)] scripts"], TEXT, Many::Many, "The names of all scripts that are on.", "send \"%scripts%\"", |_| crate::script::scripts().iter().map(|s| s.name.clone()).collect::<Vec<_>>());
     t.effect(&["(reload|enable:(enable|load)|disable:(disable|unload)) [the] s(k|c)ript[s] [file[s]] [named] %texts%"], "The same as the command /skript.", "reload script \"shop\"", |c| {
         let what = if c.tag("enable") { "enable" } else if c.tag("disable") { "disable" } else { "reload" };
         // a name can't bring in another command
