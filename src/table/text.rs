@@ -61,6 +61,13 @@ pub fn rows(t: &mut Table) {
     t.note(&["\"text with %expression%\"", "\"\"", "%%"], "Text stands in quotes. Between percent signs is something to put in. Write \"\" for a quote and %% for a percent sign.", "send \"%player% has 100%% \"\"health\"\"\"");
     t.note(&["&a &c &l ...", "<green> <red> <bold> ...", "&#ff8800", "<#ff8800>"], "Colours and styles, as codes, names or any colour. Text that players wrote stays as it is, unless you write `coloured` before it.", "broadcast \"<gold>Hello &lworld\"");
     t.expression(&["(colo[u]red|formatted) %texts%", "(colo[u]r-|format-)%texts%"], TEXT, Many::As(0), "Turns the colour codes in a text, such as &a, into colours.", "broadcast coloured message", |c| each(c, 0, format));
+    t.note(&["<gradient:#ff8800:#ffee00>text</gradient>", "<gradient:red:gold:yellow>text</gradient>", "<rainbow>text</rainbow>"], "Lets the colour change from letter to letter, between two or more colours. What is put in with % gets it, too. Write styles such as &l in front.", "broadcast \"<gradient:#ff8800:#ffee00>Welcome, %player%!</gradient>\"");
+    t.expression(&["%texts% (with|in) [a] [colo[u]r] gradient (from|of|between) %colors% [(to|and) %-color%]", "%texts% (with|in) rainbow [colo[u]rs]"], TEXT, Many::As(0), "The same as the tags `<gradient>` and `<rainbow>`, for colours that are in variables. For more than two write a list.", "send \"Hello\" in gradient from {_a} to {_b}", |c| {
+        let mut colors: Vec<u32> = c.vals(1).iter().chain(&c.vals(2)).filter_map(|v| if let Value::Color(rgb) = v { Some(*rgb) } else { None }).collect();
+        let rainbow = c.pattern() == 1;
+        colors.truncate(50);
+        each(c, 0, |t| if rainbow { crate::text::rainbow(t) } else if colors.is_empty() { t.to_owned() } else { crate::text::gradient(t, &colors) })
+    });
     t.expression(&["(uncolo[u]red|unformatted|plain|strip[ped]) %texts%", "(un|non)[-](colo[u]red|formatted) %texts%"], TEXT, Many::As(0), "Without colours.", "log uncoloured {_text}", |c| each(c, 0, |t| uncolored(&format(t))));
     t.expression(&["[the] (join|concat[enate]) of %objects% [(with|using|by) %-text%]", "(join|concat[enate]) %objects% [(with|using|by) [[the] delimiter] %-text%]"], TEXT, Many::One, "Makes one text of many.", "send join {members::*} with \", \"", |c| {
         let with = c.text(1).unwrap_or_else(|| ", ".into());

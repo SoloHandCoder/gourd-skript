@@ -224,6 +224,7 @@ pub fn count_tick() {
         }
     });
 }
+pub use gourd_plugin::performance;
 pub fn tps() -> f64 {
     TIMES.with_borrow(|t| match (t.front(), t.back()) {
         (Some(a), Some(b)) if b > a => ((t.len() - 1) as f64 * 1000.0 / (b - a) as f64).min(20.0),

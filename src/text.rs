@@ -87,9 +87,18 @@ const OPEN: char = '\u{E000}';
 const MIDDLE: char = '\u{E001}';
 const CLOSE: char = '\u{E002}';
 const LITERAL: char = '\u{E003}';
+/// Before the colours of a gradient, `ff0000:00ff00`; then comes `MIDDLE`.
+const GRADIENT: char = '\u{E004}';
+const GRADIENT_END: char = '\u{E005}';
+/// More steps can't be told apart, and long texts would get much longer.
+const STEPS: usize = 100;
 
 /// Turns `&a`, `<red>`, `<#ff0000>`, `<link:...>` and so on into what the plugin uses inside.
 pub fn format(s: &str) -> String {
+    gradients(marked(s))
+}
+/// Like [`format`], but gradients are only marked: they need the whole text, with everything that is put in.
+pub fn marked(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
     let mut open = false;
@@ -138,6 +147,128 @@ pub fn format(s: &str) -> String {
     }
     out
 }
+/// Text in a gradient, from the first colour to the last.
+pub fn gradient(s: &str, colors: &[u32]) -> String {
+    gradients(format!("{}{s}{GRADIENT_END}", start_of(colors)))
+}
+pub fn rainbow(s: &str) -> String {
+    gradient(s, &RAINBOW)
+}
+const RAINBOW: [u32; 7] = [0xFF5555, 0xFFAA33, 0xFFFF55, 0x55FF55, 0x55FFFF, 0x7777FF, 0xFF55FF];
+fn start_of(colors: &[u32]) -> String {
+    let all: Vec<String> = colors.iter().map(|c| format!("{c:06x}")).collect();
+    format!("{GRADIENT}{}{MIDDLE}", all.join(":"))
+}
+/// A colour at a place between 0 and 1.
+fn mix(colors: &[u32], at: f64) -> u32 {
+    let at = at * (colors.len() - 1) as f64;
+    let i = (at as usize).min(colors.len().saturating_sub(2));
+    let (a, b) = (colors[i], *colors.get(i + 1).unwrap_or(&colors[i]));
+    [16, 8, 0].iter().fold(0, |sum, shift| {
+        let (a, b) = (f64::from(a >> shift & 255), f64::from(b >> shift & 255));
+        sum | ((a + (b - a) * (at - i as f64)).round() as u32) << shift
+    })
+}
+/// Something in text: a code like `§a`, the start of a clickable part, or a letter.
+fn piece(s: &str) -> (&str, bool) {
+    let mut chars = s.chars();
+    let first = chars.next().unwrap_or_default();
+    let len = match first {
+        '§' if s[2..].starts_with('#') => s.char_indices().nth(8).map_or(s.len(), |i| i.0),
+        '§' => 2 + chars.next().map_or(0, char::len_utf8),
+        OPEN | GRADIENT => s.find(MIDDLE).map_or(s.len(), |i| i + MIDDLE.len_utf8()),
+        c => c.len_utf8(),
+    };
+    (&s[..len], !matches!(first, '§' | OPEN | GRADIENT | GRADIENT_END | CLOSE | LITERAL))
+}
+/// Gives the letters of all gradients their colours. Styles go on, and a colour inside counts until `§r`.
+pub fn gradients(s: String) -> String {
+    if !s.contains(GRADIENT) {
+        return s.replace(GRADIENT_END, "");
+    }
+    let mut out = String::with_capacity(s.len() * 4);
+    let mut rest = &*s;
+    // what counted before the gradient
+    let (mut color, mut styles) = (String::new(), String::new());
+    while let Some(start) = rest.find(GRADIENT) {
+        let (before, tail) = rest.split_at(start);
+        let mut b = before;
+        while !b.is_empty() {
+            let (p, _) = piece(b);
+            follow(p, &mut color, &mut styles);
+            b = &b[p.len()..];
+        }
+        out += before;
+        let (head, tail) = tail.split_at(piece(tail).0.len());
+        let colors: Vec<u32> = head.trim_matches([GRADIENT, MIDDLE]).split(':').filter_map(|c| u32::from_str_radix(c, 16).ok()).collect();
+        // the next gradient ends this one
+        let end = tail.find([GRADIENT, GRADIENT_END]).unwrap_or(tail.len());
+        let (inside, after) = tail.split_at(end);
+        rest = after.strip_prefix(GRADIENT_END).unwrap_or(after);
+        if colors.is_empty() {
+            out += inside;
+            continue;
+        }
+        let mut letters = 0;
+        let mut i = inside;
+        while !i.is_empty() {
+            let (p, letter) = piece(i);
+            letters += usize::from(letter);
+            i = &i[p.len()..];
+        }
+        let steps = letters.clamp(1, STEPS);
+        let (mut own, mut own_styles) = (String::new(), styles.clone());
+        let (mut n, mut last) = (0, None);
+        let mut i = inside;
+        while !i.is_empty() {
+            let (p, letter) = piece(i);
+            i = &i[p.len()..];
+            if p.starts_with('§') {
+                follow(p, &mut own, &mut own_styles);
+                if p == "§r" {
+                    out += p;
+                }
+                // written with the next letter
+                last = None;
+                continue;
+            }
+            if letter {
+                let step = n * steps / letters;
+                n += 1;
+                // spaces need no colour, unless there is a line through or below them
+                if last != Some(step) && (!p.trim().is_empty() || own_styles.contains(['m', 'n'])) {
+                    last = Some(step);
+                    if own.is_empty() {
+                        out += &format!("§#{:06x}", mix(&colors, step as f64 / (steps.max(2) - 1) as f64));
+                    } else {
+                        out += &own;
+                    }
+                    out += &own_styles;
+                }
+            }
+            out += p;
+        }
+        // on as before
+        out += "§r";
+        out += &color;
+        out += &styles;
+    }
+    out += rest;
+    out.replace(GRADIENT_END, "")
+}
+/// Keeps in mind which colour and styles count.
+fn follow(code: &str, color: &mut String, styles: &mut String) {
+    let Some(c) = code.strip_prefix('§').and_then(|c| c.chars().next()) else { return };
+    match c {
+        'k'..='o' if !styles.contains(code) => *styles += code,
+        'k'..='o' => {}
+        'r' => (color.clear(), styles.clear()).0,
+        _ => {
+            styles.clear();
+            *color = code.into();
+        }
+    }
+}
 fn tag_of(tag: &str, open: &mut bool) -> Option<String> {
     if let Some(rgb) = color(tag) {
         return Some(color_code(rgb));
@@ -149,7 +280,13 @@ fn tag_of(tag: &str, open: &mut bool) -> Option<String> {
     if low == "newline" || low == "nl" || low == "br" {
         return Some("\n".into());
     }
+    if low == "rainbow" {
+        return Some(start_of(&RAINBOW));
+    }
     if let Some(end) = low.strip_prefix('/') {
+        if ["gradient", "rainbow"].contains(&end) {
+            return Some(GRADIENT_END.into());
+        }
         // ends a clickable part, or a colour
         if ["link", "url", "open_url", "cmd", "command", "run_command", "sgt", "suggest_command", "tooltip", "hover", "ins", "copy", "clipboard"].contains(&end) {
             return Some(if std::mem::take(open) { CLOSE.to_string() } else { String::new() });
@@ -159,6 +296,10 @@ fn tag_of(tag: &str, open: &mut bool) -> Option<String> {
     let (name, value) = tag.split_once(':')?;
     if name.eq_ignore_ascii_case("color") || name.eq_ignore_ascii_case("colour") {
         return Some(color_code(color(value)?));
+    }
+    if name.eq_ignore_ascii_case("gradient") {
+        let colors: Option<Vec<u32>> = value.split([':', ',']).map(color).collect();
+        return Some(start_of(&colors.filter(|c| c.len() > 1)?));
     }
     let value = value.trim_matches(['"', '\'']);
     let key = match &*name.to_lowercase() {
@@ -214,14 +355,13 @@ pub fn uncolored(s: &str) -> String {
                     chars.by_ref().take(6).for_each(drop);
                 }
             }
-            OPEN => while chars.next().is_some_and(|c| c != MIDDLE) {},
-            CLOSE | LITERAL => {}
+            OPEN | GRADIENT => while chars.next().is_some_and(|c| c != MIDDLE) {},
+            CLOSE | LITERAL | GRADIENT_END => {}
             c => out.push(c),
         }
     }
     out
 }
-
 
 #[cfg(test)]
 mod tests {
@@ -234,6 +374,26 @@ mod tests {
         assert_eq!(uncolored(&format("&a<#123456>Hi <link:https://x.y>there")), "Hi there");
         assert_eq!(out("a & §b"), "a \u{E003}& §b");
         assert_eq!(from_game("&aHi \u{E003}&a"), "§aHi &a");
+    }
+    #[test]
+    fn gradient_tags() {
+        assert_eq!(format("&l<gradient:#ff0000:#0000ff>abc</gradient>d"), "§l§#ff0000§la§#800080§lb§#0000ff§lc§r§ld");
+        assert_eq!(format("<gradient:red:blue>a b"), "§#ff5555a §#5555ffb§r");
+        assert_eq!(format("&a<gradient:#000000,#0000ff,#ffffff>abc</gradient>&bd"), "§a§#000000a§#0000ffb§#ffffffc§r§a§bd");
+        // a style from here on, and a colour of its own until the reset
+        assert_eq!(format("<gradient:#000000:#000003>a&lb&cc&rd</gradient>"), "§#000000a§#000001§lb§cc§r§#000003d§r");
+        // the start of a clickable part isn't text
+        let t = format("<gradient:#000000:#000001>a<cmd:/x>b</cmd></gradient>");
+        assert_eq!(t, "§#000000a\u{E000}{\"command\":\"/x\"}\u{E001}§#000001b\u{E002}§r");
+        assert_eq!(format("a</gradient>b<gradient:red>c<gradient:what:red>d"), "ab<gradient:red>c<gradient:what:red>d");
+        assert_eq!(uncolored(&format("<rainbow>Hi é 🎃</rainbow>!")), "Hi é 🎃!");
+        assert_eq!(uncolored(&marked("<rainbow>Hi</rainbow>!")), "Hi!");
+        assert_eq!(format("<gradient:red:blue></gradient>"), "§r");
+        assert!(format(&format!("<rainbow>{}", "x".repeat(10_000))).len() < 12_000);
+        // broken marks, as someone could send them
+        for t in ["\u{E004}", "\u{E005}", "a\u{E004}zz\u{E001}b", "\u{E004}\u{E001}§", "\u{E004}ff:0\u{E001}§#é\u{E000}", "\u{E004}ffffffff\u{E001}a§"] {
+            gradients(t.into());
+        }
     }
     #[test]
     fn clickable() {

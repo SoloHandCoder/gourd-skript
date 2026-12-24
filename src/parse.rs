@@ -673,7 +673,7 @@ impl<'a> Parser<'a> {
                 plain += &t.replace(HERE, "");
             }
         }
-        let plain = text::format(&plain);
+        let plain = if exprs.is_empty() { text::format(&plain) } else { text::marked(&plain) };
         let mut out = vec![];
         let mut exprs = exprs.into_iter();
         let mut json = false;

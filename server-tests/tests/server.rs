@@ -126,6 +126,45 @@ fn click(b: &mut Bot, window: i32, slot: i16) {
 }
 
 #[test]
+fn how_the_server_does() {
+    let script = r#"
+command /perf:
+	trigger:
+		wait 1 second
+		if all:
+			tps is between 1 and 20
+			mspt > 0
+			ram > 5
+			ram < total ram
+			free ram < total ram
+			total memory > 100
+		then:
+			send "all fine"
+		send "TPS %tps%, MSPT %mspt%, RAM %ram% of %max ram% MB, free %server free memory%"
+"#;
+    let (_f, _s, mut b) = play("performance", script);
+    asks(&mut b, "perf", "all fine");
+    says(&mut b, " MB, free ");
+}
+
+#[test]
+fn text_in_gradients() {
+    let script = r#"
+command /tags:
+	trigger:
+		send "<gradient:#102030:#405060>%player%</gradient>"
+command /two <color> <color>:
+	trigger:
+		send "xy" in gradient from arg-1 to arg-2
+"#;
+    let (_f, _s, mut b) = play("gradient", script);
+    b.command("tags");
+    packet(&mut b, s2c::SYSTEM_CHAT, "#102030");
+    asks(&mut b, "tags", "#405060");
+    asks(&mut b, "two red blue", "#5555ff");
+}
+
+#[test]
 fn commands_with_arguments() {
     let script = r#"
 command /add <number> [<number=5>]:

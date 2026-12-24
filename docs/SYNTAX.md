@@ -2423,6 +2423,20 @@ Example:
 broadcast "<gold>Hello &lworld"
 ```
 
+**Lets the colour change from letter to letter, between two or more colours. What is put in with % gets it, too. Write styles such as &l in front**
+
+```
+<gradient:#ff8800:#ffee00>text</gradient>
+<gradient:red:gold:yellow>text</gradient>
+<rainbow>text</rainbow>
+```
+
+Example:
+
+```skript
+broadcast "<gradient:#ff8800:#ffee00>Welcome, %player%!</gradient>"
+```
+
 ### Text: things to do
 
 **Replaces text in a variable or in the chat message**
@@ -2506,6 +2520,19 @@ Example:
 
 ```skript
 broadcast coloured message
+```
+
+**The same as the tags `<gradient>` and `<rainbow>`, for colours that are in variables. For more than two write a list**
+
+```
+%texts% (with|in) [a] [colo[u]r] gradient (from|of|between) %colors% [(to|and) %color%]
+%texts% (with|in) rainbow [colo[u]rs]
+```
+
+Example:
+
+```skript
+send "Hello" in gradient from {_a} to {_b}
 ```
 
 **Without colours**
@@ -6279,6 +6306,54 @@ Example:
 
 ```skript
 send "TPS: %tps%"
+```
+
+**How many milliseconds of work a tick needs, on average over the last 10 seconds. Up to 50 the server makes 20 ticks per second**
+
+```
+[the] [server] (mspt|(milliseconds|ms) per tick)
+```
+
+Example:
+
+```skript
+send "MSPT: %mspt%"
+```
+
+**How many megabytes of memory the server uses, with all plugins**
+
+```
+[the] [server] [used] (ram|memory) [usage]
+```
+
+Example:
+
+```skript
+send "RAM: %ram% MB"
+```
+
+**How many megabytes of memory of the computer are free**
+
+```
+[the] [server] free (ram|memory)
+```
+
+Example:
+
+```skript
+send "%free ram% MB are free"
+```
+
+**How many megabytes of memory the computer has. Gourd has no limit of its own, other than servers in Java**
+
+```
+[the] [server] (total|max[imum]) (ram|memory)
+```
+
+Example:
+
+```skript
+send "%ram% of %total ram% MB"
 ```
 
 **The version of the game**

@@ -913,6 +913,57 @@ every 5 seconds:
 		if loop-value is online:
 			send action bar "&7TPS: %tps%" to loop-value
 
+== expression mspt = Milliseconds per tick (MSPT)
+-- Shows how well the server does.
+command /performance:
+	trigger:
+		send "&7TPS: &a%tps%"
+		send "&7MSPT: &a%mspt% ms"
+		send "&7RAM: &a%ram% MB"
+-- Warns operators before the server gets slow. From 50 on it can't keep up.
+every 30 seconds:
+	if mspt > 40:
+		send "&cThe server has a lot to do: %mspt% ms per tick" to all ops
+-- Always below the tab list.
+every 2 seconds:
+	loop all players:
+		set tab list footer of loop-player to "&7TPS &a%tps% &8| &7MSPT &a%mspt%"
+
+== expression ram = Memory of the server (RAM)
+-- How much does the server use?
+command /ram:
+	trigger:
+		send "&7The server uses &a%ram% MB&7 of %total ram% MB."
+-- Above the hotbar of operators, all the time.
+every 2 seconds:
+	loop all ops:
+		if loop-value is online:
+			send action bar "&7RAM: &a%ram% MB &8| &7MSPT: &a%mspt%" to loop-value
+-- Remembers the highest value, also after a restart.
+every 1 minute:
+	if ram > {most ram}:
+		set {most ram} to ram
+
+== expression free ram = Free memory of the computer
+-- Is there still room for a second server?
+command /freeram:
+	trigger:
+		send "&7%free ram% MB are free on this computer."
+-- A warning in the log when it gets tight.
+every 5 minutes:
+	if free ram < 500:
+		log "Only %free ram% MB of memory are left!"
+
+== expression total ram = Memory of the computer
+-- In percent.
+command /ramshare:
+	trigger:
+		set {_share} to ram / total ram * 100
+		send "&7The server uses &a%rounded {_share}%%%&7 of the memory."
+-- A line in the log at each start.
+on server start:
+	log "This computer has %total ram% MB of memory"
+
 == expression minecraft version = Minecraft version
 -- Which version do you need to join?
 command /version:

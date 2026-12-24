@@ -495,9 +495,17 @@ fn worlds(t: &mut Table) {
     });
     t.effect(&["(stop|shut[ ]down) [the] server"], "Stops the server.", "stop the server", |_| run_command("stop"));
     t.expression(&["[the] (tps|ticks per second)"], NUM, Many::One, "How many ticks the server makes in a second; 20 is good.", "send \"TPS: %tps%\"", |_| server::tps());
+    t.expression(&["[the] [server] (mspt|(milliseconds|ms) per tick)"], NUM, Many::One, "How many milliseconds of work a tick needs, on average over the last 10 seconds. Up to 50 the server makes 20 ticks per second.", "send \"MSPT: %mspt%\"", |_| (server::performance().mspt * 100.0).round() / 100.0);
+    t.expression(&["[the] [server] [used] (ram|memory) [usage]"], NUM, Many::One, "How many megabytes of memory the server uses, with all plugins.", "send \"RAM: %ram% MB\"", |_| megabytes(server::performance().memory));
+    t.expression(&["[the] [server] free (ram|memory)"], NUM, Many::One, "How many megabytes of memory of the computer are free.", "send \"%free ram% MB are free\"", |_| megabytes(server::performance().free_memory));
+    t.expression(&["[the] [server] (total|max[imum]) (ram|memory)"], NUM, Many::One, "How many megabytes of memory the computer has. Gourd has no limit of its own, other than servers in Java.", "send \"%ram% of %total ram% MB\"", |_| megabytes(server::performance().total_memory));
     t.expression(&["[the] minecraft[( |-)]version"], TEXT, Many::One, "The version of the game.", "send minecraft version", |_| server::VERSION);
     t.expression(&["[the] skript[( |-)]version"], TEXT, Many::One, "The version of this plugin.", "send skript version", |_| env!("CARGO_PKG_VERSION"));
     t.expression(&["[the] [current] script['s] [name]"], TEXT, Many::One, "The name of this file.", "send script name", |c| c.run.script_name());
+}
+
+fn megabytes(bytes: u64) -> f64 {
+    (bytes >> 20) as f64
 }
 
 fn effects(t: &mut Table) {

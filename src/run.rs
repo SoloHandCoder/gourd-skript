@@ -729,7 +729,7 @@ impl Run {
                 }
             }
         }
-        out
+        crate::text::gradients(out)
     }
     pub fn eval(&mut self, e: &Expr) -> Vals {
         if !work(1) {
