@@ -58,7 +58,7 @@ Everything else in the file still works.
 
 ## Everything you can write
 
-The **[website](https://solohandcoder.github.io/gourd-skript/)** lists all events, effects, conditions and values. It has a search, filters, and several examples for each entry. Start with [Getting started](https://solohandcoder.github.io/gourd-skript/start.html).
+The **[website](https://solohandcoder.github.io/gourd-skript/)** lists all events, effects, conditions and values: 715 entries with 1859 examples. It has a search and filters. Start with [Getting started](https://solohandcoder.github.io/gourd-skript/start.html).
 
 <p align="center">
 <a href="https://solohandcoder.github.io/gourd-skript/">
@@ -87,6 +87,15 @@ Copy any of these from [`examples`](examples) into `plugins/Skript`:
 | [mob_arena.sk](examples/mob_arena.sk) | waves of monsters with a boss bar and a reward |
 | [daily_reward.sk](examples/daily_reward.sk) | a present every day |
 | [announcements.sk](examples/announcements.sk) | news every five minutes, `/announce` |
+| [parkour.sk](examples/parkour.sk) | a parkour with a timer, checkpoints and best times |
+| [warps.sk](examples/warps.sk) | places for everybody: `/setwarp`, `/warp`, and a menu with `/warps` |
+| [kill_streak.sk](examples/kill_streak.sk) | counts kills on the side board and gives rewards |
+| [lucky_block.sk](examples/lucky_block.sk) | a block with a good or bad surprise |
+| [crates.sk](examples/crates.sk) | a chest with prizes that opens with a key |
+| [land_claims.sk](examples/land_claims.sk) | land of your own: `/claim`, `/trust` |
+| [battle.sk](examples/battle.sk) | the last one wins, and the world border comes closer |
+| [vein_miner.sk](examples/vein_miner.sk) | whole trees and veins of ore at once |
+| [afk.sk](examples/afk.sk) | shows who is away and kicks them after a while |
 
 <p align="center"><img src="docs/images/shop.png" width="420" alt="The menu of shop.sk with planks, steaks, a pickaxe and a diamond"></p>
 
@@ -129,6 +138,7 @@ This plugin is made after [SkriptLang](https://github.com/SkriptLang/Skript) for
 - Addons for Skript (`.jar` files) don't work. The most used things of a few are built in: side boards, tab list, menus, boss bars and holograms.
 - Java code in scripts (skript-reflect), databases and web requests don't exist.
 - A script that runs for more than about half a second without a `wait` is stopped, so that the server doesn't freeze.
+- A command in a script must not have the name of a command of the game that effects use, such as `/tick` or `/attribute`. You are warned then.
 - What Gourd itself can't do yet gives an error with the line, never silence.
 
 <details>
