@@ -859,6 +859,254 @@ command /tags:
     asks(&mut a, "tags", "7 swords");
 }
 
+/// Most of these run commands of the game, which tell operators how it went.
+#[test]
+fn attributes_borders_and_shapes() {
+    let script = r#"
+command /small:
+	trigger:
+		set scale of player to 0.5
+		set player's step height to 2
+command /normal:
+	trigger:
+		reset scale of player
+command /god:
+	trigger:
+		make player invulnerable
+		if player is invulnerable:
+			send "god is on"
+command /ungod:
+	trigger:
+		disable god mode for player
+		if player is vulnerable:
+			send "god is off"
+on damage of player:
+	send "hurt by %damage cause%" to victim
+command /mob:
+	trigger:
+		spawn a sheep at player
+		dye last spawned entity red
+		disable ai of last spawned entity
+command /slime:
+	trigger:
+		spawn a slime at player
+		add nbt "{Size:5,NoAI:1b}" to last spawned entity
+command /border:
+	trigger:
+		center the world border at player
+		set the size of the world border to 500
+		grow the world border by 20 blocks over 1 second
+		reset the world border
+command /slow:
+	trigger:
+		freeze the game
+		unfreeze the game
+		set tick rate to 25
+		reset tick rate
+command /learn:
+	trigger:
+		grant advancement "story/mine_stone" to player
+		unlock the recipe for bread for player
+		set respawn point of player to player's location
+		set spawn to location 1 north of player
+		keep the chunk at player loaded
+command /build:
+	trigger:
+		set {_a} to location(20, -50, 20, world "world")
+		set {_b} to location(24, -46, 24, world "world")
+		set wall blocks between {_a} and {_b} to glass
+		set floor blocks between {_a} and {_b} to stone
+		send "%size of blocks connected to block at {_a}% stones, %size of blocks next to block at {_a}% sides"
+		clone the blocks between {_a} and {_b} to location(30, -50, 20, world "world")
+		set the biome between {_a} and {_b} to desert
+		wait 2 ticks
+		send "copy: %block at location(30, -50, 20, world "world")%"
+		place the structure "igloo" at location(4, -60, 14, world "world")
+command /draw:
+	trigger:
+		draw a circle of flame particles around player with radius 2 for player
+		draw a line of red dust from player to location 5 north of player
+		send "drawn"
+command /look:
+	trigger:
+		send "side %target face of player%, %distance between player and target point of player% away"
+		make player swing arm
+		spawn a cow at location 3 north of player
+		set {_cow} to last spawned entity
+		set gamemode of player to spectator
+		wait 5 ticks
+		set spectator target of player to {_cow}
+		wait 5 ticks
+		if spectator target of player is {_cow}:
+			send "eyes of a cow"
+		delete spectator target of player
+		wait 5 ticks
+		if spectator target of player is not set:
+			send "own eyes"
+		set gamemode of player to survival
+command /idle:
+	trigger:
+		wait 3 seconds
+		if idle time of player >= 2 seconds:
+			send "was away"
+on chat:
+	wait 2 ticks
+	if idle time of player < 2 seconds:
+		send "is back, level %op level of player%" to player
+command /randomly:
+	trigger:
+		set {_l} to player's location
+		randomly teleport player within 50 blocks of {_l}
+		wait 5 ticks
+		if distance between player and {_l} <= 90:
+			send "somewhere else"
+"#;
+    let (_f, _s, mut a) = play("attributes", script);
+    let attribute = |b: &mut Bot, n: f64| b.wait_for(|id, d| (id == s2c::UPDATE_ATTRIBUTES && d.windows(8).any(|w| w == n.to_be_bytes())).then_some(())).unwrap();
+    a.command("small");
+    attribute(&mut a, 0.5);
+    attribute(&mut a, 2.0);
+    a.command("normal");
+    attribute(&mut a, 1.0);
+    asks(&mut a, "god", "god is on");
+    a.command("hurtme");
+    asks(&mut a, "ungod", "god is off");
+    asks(&mut a, "hurtme", "hurt by lava");
+    asks(&mut a, "mob", "Modified entity data of Sheep");
+    says(&mut a, "Modified entity data of Sheep");
+    asks(&mut a, "slime", "Modified entity data of Slime");
+    asks(&mut a, "border", "center of the world border");
+    says(&mut a, "Set the world border to 500");
+    says(&mut a, "Growing the world border to 520");
+    asks(&mut a, "slow", "frozen");
+    says(&mut a, "25");
+    says(&mut a, "20");
+    asks(&mut a, "learn", "Granted the advancement");
+    says(&mut a, "Unlocked 1 recipe");
+    says(&mut a, "spawn point");
+    says(&mut a, "world spawn point");
+    asks(&mut a, "build", "25 stones, 6 sides");
+    says(&mut a, "cloned 125 block");
+    says(&mut a, "biome");
+    says(&mut a, "copy: stone");
+    says(&mut a, "commands.place.structure.success");
+    a.command("draw");
+    a.wait(s2c::LEVEL_PARTICLES).unwrap();
+    says(&mut a, "drawn");
+    a.look(0.0, 90.0);
+    a.idle(200).unwrap();
+    asks(&mut a, "look", "side up, ");
+    says(&mut a, "eyes of a cow");
+    says(&mut a, "own eyes");
+    asks(&mut a, "idle", "was away");
+    a.chat("hi");
+    says(&mut a, "is back, level 4");
+    asks(&mut a, "randomly", "somewhere else");
+}
+
+#[test]
+fn items_menus_and_cooldowns() {
+    let script = r#"
+command /menu:
+	trigger:
+		set {_m} to chest inventory named "x" with 3 rows
+		fill the border of {_m} with stone
+		send "%number of stone in {_m}% stone, %size of empty slots in {_m}% free"
+		fill the empty slots of {_m} with dirt
+		if {_m} is full:
+			send "full with %number of dirt in {_m}% dirt"
+		set slots of row 2 of {_m} to glass
+		set slots of column 9 of {_m} to sand
+		replace all glass in {_m} with cobblestone
+		send "%number of cobblestone in {_m}% cobblestone, %number of sand in {_m}% sand"
+		set {_m} to chest inventory named "x" with 3 rows
+		set slot 5 of {_m} to 40 dirt
+		set slot 20 of {_m} to 40 dirt
+		set slot 7 of {_m} to an apple
+		tidy {_m}
+		send "tidy: %slot 0 of {_m}%, %slot 1 of {_m}%, %slot 2 of {_m}%"
+		set {_n} to chest inventory named "y" with 1 row
+		move all items from {_m} to {_n}
+		send "moved: %number of dirt in {_m}% %number of dirt in {_n}%"
+command /keep:
+	trigger:
+		clear player's inventory
+		give player 5 apples
+		equip player with iron helmet
+		save player's inventory in {kept::*}
+		clear player's inventory
+		send "%number of apples in player's inventory% apples"
+		restore player's inventory from {kept::*}
+		send "%number of apples in player's inventory% apples and %helmet of player%"
+command /drink:
+	trigger:
+		set player's tool to potion with effect haste 2 for 5 minutes dyed red
+		set {_i} to stick named "a" with max stack size 5 without tooltip marked as "wand" that looks like diamond sword
+		give player {_i}
+		send "mark %mark of {_i}%"
+command /drunk:
+	trigger:
+		if player has haste:
+			send "it works"
+command /cool:
+	trigger:
+		if player is on cooldown "x":
+			send "wait %cooldown "x" of player as clock%"
+			stop
+		start cooldown "x" of 85 seconds for player
+		send "started"
+command /warm:
+	trigger:
+		end cooldown "x" of player
+command /bar:
+	trigger:
+		create a red boss bar titled "Parts" for player
+		split the last created boss bar into 10 parts
+		always show last created boss bar
+		send "bar"
+on entering the area within 2 blocks of {gate}:
+	send "in" to player
+on leaving the area within 2 blocks of {gate}:
+	send "out" to player
+on entering a new chunk:
+	send "chunk %chunk id of new location%" to player
+command /gate:
+	trigger:
+		set {gate} to location(104, -60, 100, world "world")
+		teleport player to location(100, -60, 100, world "world")
+		wait 5 ticks
+		send "ready"
+"#;
+    let (_f, s, mut a) = play("menus", script);
+    asks(&mut a, "menu", "20 stone, 7 free");
+    says(&mut a, "full with 7 dirt");
+    says(&mut a, "8 cobblestone, 3 sand");
+    says(&mut a, "tidy: apple, 64 dirt, 16 dirt");
+    says(&mut a, "moved: 0 80");
+    asks(&mut a, "keep", "0 apples");
+    says(&mut a, "5 apples and iron helmet");
+    asks(&mut a, "drink", "mark wand");
+    a.use_item();
+    a.idle(2500).unwrap();
+    asks(&mut a, "drunk", "it works");
+    asks(&mut a, "cool", "started");
+    asks(&mut a, "cool", "wait 1:2");
+    a.command("warm");
+    asks(&mut a, "cool", "started");
+    asks(&mut a, "bar", "bar");
+    // those who come later see it, too
+    let mut b = Bot::join(s.addr, "Bob").unwrap();
+    packet(&mut b, s2c::BOSS_EVENT, "Parts");
+    asks(&mut a, "gate", "ready");
+    a.pos = [100.5, -60.0, 100.5];
+    a.move_to([103.5, -60.0, 100.5], true);
+    says(&mut a, "in");
+    a.move_to([108.5, -60.0, 100.5], true);
+    says(&mut a, "out");
+    a.move_to([113.5, -60.0, 100.5], true);
+    says(&mut a, "chunk world 7 6");
+}
+
 #[test]
 fn example_scripts_run() {
     let f = Folder::new("examples", &[]);
@@ -917,10 +1165,136 @@ fn example_scripts_run() {
     packet(&mut a, -1, "Magic wand");
     a.command("arena 1");
     packet(&mut a, s2c::BOSS_EVENT, "Wave 1 of 1");
+    // warps
+    asks(&mut a, "warp sea", "no warp called sea");
+    asks(&mut a, "setwarp sea", "Warp sea saved");
+    a.command("warp sea");
+    packet(&mut a, s2c::SET_ACTION_BAR_TEXT, "Welcome to sea");
+    asks(&mut a, "warp sea", "Wait ");
+    a.command("warps");
+    let w = window(&mut a);
+    packet(&mut a, s2c::CONTAINER_SET_SLOT, "sea");
+    click(&mut a, w, 0);
+    says(&mut a, "Wait ");
+    asks(&mut a, "delwarp sea", "deleted");
+    // the rest of the new ones
+    asks(&mut a, "claim", "This land is yours now");
+    asks(&mut a, "claim", "belongs to Alice");
+    asks(&mut a, "trust Bob", "Bob can build on your land now");
+    asks(&mut a, "unclaim", "free again");
+    asks(&mut a, "afk", "Alice is away");
+    asks(&mut a, "cratekey Alice", "You got a crate key!");
+    a.command("luckyblock");
+    packet(&mut a, -1, "Lucky block");
     // whoever fights leaves: the arena is free again
     asks(&mut b, "arena", "There is already a fight");
     drop(a);
     says(&mut b, "Alice");
     b.command("arena 2");
     packet(&mut b, s2c::BOSS_EVENT, "Wave 1 of 2");
+}
+
+/// The examples that are games, played with bots.
+#[test]
+fn example_games_can_be_played() {
+    let names = ["parkour", "lucky_block", "vein_miner", "crates", "kill_streak", "battle"];
+    let f = Folder::new("games", &[]);
+    for n in names {
+        f.write(&format!("{n}.sk"), &std::fs::read_to_string(repo().join("examples").join(format!("{n}.sk"))).unwrap());
+    }
+    let s = f.start(4);
+    let mut a = ready(&s, "Alice");
+    let go = |b: &mut Bot, x: f64| {
+        b.command(&format!("tp {x} -60 8.5"));
+        b.wait(s2c::PLAYER_POSITION).unwrap();
+    };
+    // parkour
+    go(&mut a, 20.5);
+    asks(&mut a, "parkour end", "The end is here");
+    go(&mut a, 8.5);
+    asks(&mut a, "parkour start", "The start is here");
+    a.pos = [8.5, -60.0, 8.5];
+    a.move_to([14.5, -60.0, 8.5], true);
+    packet(&mut a, s2c::SET_ACTION_BAR_TEXT, "Go!");
+    a.move_to([20.5, -60.0, 8.5], true);
+    packet(&mut a, s2c::SET_TITLE_TEXT, "0:0");
+    says(&mut a, "Alice has a new best time");
+    asks(&mut a, "parkourtop", "1. Alice: 0:0");
+    // lucky block
+    go(&mut a, 8.5);
+    a.command("gamemode creative");
+    a.command("difficulty peaceful");
+    a.command("setblock 8 -59 10 sponge");
+    assert_eq!(a.wait_block((8, -59, 10)).unwrap(), state::SPONGE);
+    a.dig(0, (8, -59, 10), 1);
+    a.wait_for(|id, d| (id == s2c::LEVEL_PARTICLES && d.len() > 20).then_some(())).unwrap();
+    // it can be a bomb
+    a.idle(4000).unwrap();
+    // a trunk of 5 logs
+    a.command("gamemode survival");
+    a.command("fill 9 -60 6 9 -56 6 oak_log");
+    a.idle(200).unwrap();
+    a.send(Packet::new(c2s::PLAYER_INPUT).u8(32));
+    a.dig(0, (9, -60, 6), 1);
+    a.idle(3500).unwrap();
+    a.dig(3, (9, -60, 6), 1);
+    packet(&mut a, s2c::SET_ACTION_BAR_TEXT, "+4 blocks");
+    a.send(Packet::new(c2s::PLAYER_INPUT).u8(0));
+    // a crate
+    a.command("clear Alice");
+    a.command("setblock 8 -60 11 chest");
+    a.command("tp 8.5 -60 8.5");
+    a.wait(s2c::PLAYER_POSITION).unwrap();
+    a.look(0.0, 22.0);
+    a.idle(500).unwrap();
+    asks(&mut a, "setcrate", "This is the crate now");
+    asks(&mut a, "cratekey Alice", "You got a crate key");
+    a.click_block((8, -60, 11), 2);
+    window(&mut a);
+    says(&mut a, "You won ");
+    // kills
+    a.command("difficulty easy");
+    for n in 1..=5 {
+        a.command("summon zombie 12 -60 8 {NoAI:1b,Tags:[\"t\"]}");
+        a.idle(100).unwrap();
+        a.command("damage @e[tag=t,limit=1] 1000 player_attack by Alice");
+        if n < 5 {
+            a.idle(1500).unwrap();
+        }
+    }
+    says(&mut a, "Alice has a streak of 5");
+    asks(&mut a, "streaks", "1. Alice: 5");
+    // the battle of two
+    asks(&mut a, "battle", "at least two players");
+    let mut b = Bot::join(s.addr, "Bob").unwrap();
+    b.idle(500).unwrap();
+    a.command("battle");
+    packet(&mut a, s2c::SET_TITLE_TEXT, "Fight!");
+    a.command("damage Bob 1000 player_attack by Alice");
+    packet(&mut a, s2c::SET_TITLE_TEXT, "Alice wins!");
+    asks(&mut a, "battle stop", "The battle was stopped");
+}
+#[test]
+fn claimed_land_is_safe() {
+    let f = Folder::new("land", &[("land.sk", &std::fs::read_to_string(repo().join("examples/land_claims.sk")).unwrap())]);
+    let s = f.start(0);
+    // the first scripts are loaded before anyone can join
+    let mut a = Bot::join(s.addr, "Alice").unwrap();
+    a.idle(1000).unwrap();
+    asks(&mut a, "claim", "This land is yours now");
+    a.wait(s2c::LEVEL_PARTICLES).unwrap();
+    let mut b = Bot::join(s.addr, "Bob").unwrap();
+    b.idle(1000).unwrap();
+    asks(&mut b, "claim", "This land belongs to Alice");
+    let below = (b.pos[0].floor() as i32, b.pos[1].floor() as i32 - 1, b.pos[2].floor() as i32);
+    let dig = |b: &mut Bot| {
+        b.dig(0, below, 1);
+        b.idle(1500).unwrap();
+        b.dig(3, below, 1);
+    };
+    dig(&mut b);
+    packet(&mut b, s2c::SET_ACTION_BAR_TEXT, "This isn't your land");
+    asks(&mut a, "trust Bob", "Bob can build on your land now");
+    dig(&mut b);
+    assert_ne!(b.wait_block(below).unwrap(), state::GRASS_BLOCK);
 }
