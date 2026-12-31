@@ -156,6 +156,7 @@ summary::-webkit-details-marker { display: none }
 summary::before { content: ""; width: .5rem; height: .5rem; margin: 0 .15rem; border: solid var(--gourd); border-width: 0 2px 2px 0; transform: rotate(-45deg) }
 [open] > summary::before { transform: translateY(-.12rem) rotate(45deg) }
 summary:hover { color: var(--gourd) }
+.in-example { padding: 0 .6rem; font-size: .9rem; font-weight: 400; color: var(--dim); border: 1px solid var(--line); border-radius: 1rem }
 .example { margin-top: .7rem }
 .example + .example { margin-top: 1.3rem }
 .sk-box { position: relative; margin-top: .35rem }

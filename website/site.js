@@ -146,7 +146,7 @@ if (window.SYNTAX) {
 			<pre class="pattern">${e.patterns.map(p => `<span>${paintPattern(p)}</span>`).join('')}</pre>
 			<p class="doc">${code(e.doc)}</p>
 			${facts.length ? `<dl class="facts">${facts.map(f => `<dt>${f[0]}</dt><dd>${f[1]}</dd>`).join('')}</dl>` : ''}
-			<details><summary>${several(e.examples.length, 'example')}<span class="hidden"> of ${esc(e.title)}</span></summary>${e.examples.map(([text, script], n) => `
+			<details><summary>${several(e.examples.length, 'example')}<span class="hidden"> of ${esc(e.title)}</span><span class="in-example" hidden>Found in an example</span></summary>${e.examples.map(([text, script], n) => `
 				<div class="example"><p>${code(text)}</p><div class="sk-box"><pre class="sk" tabindex="0" aria-label="Script">${esc(script)}</pre>${copyButton('code', 'Copy', `Copy example ${n + 1} of ${e.title}`)}</div></div>`).join('')}
 			</details>
 		</article>`
@@ -200,9 +200,8 @@ if (window.SYNTAX) {
 			const show = points > 0 && kind && group
 			e.card.hidden = !show
 			if (show) shown.push([points, e])
-			const details = $('details', e.card)
-			if (deep && show && !details.open) details.open = true, details.dataset.auto = 1
-			else if (!deep && details.dataset.auto) details.open = false, delete details.dataset.auto
+			// examples stay folded, so it says why the entry is here
+			$('.in-example', e.card).hidden = !deep
 		}
 		document.body.classList.toggle('searching', words.length > 0)
 		if (words.length) list.append(...shown.sort((a, b) => b[0] - a[0]).map(s => s[1].card))
@@ -255,7 +254,6 @@ if (window.SYNTAX) {
 		if (link && link.hash === location.hash) go()
 	})
 	list.addEventListener('toggle', e => { if (e.target.open) all('pre.sk', e.target).forEach(painted) }, true)
-	list.addEventListener('click', e => { const s = e.target.closest('summary'); if (s) delete s.parentElement.dataset.auto })
 	document.addEventListener('keydown', e => {
 		if (e.ctrlKey || e.metaKey || e.altKey) return
 		if (e.key === '/' && !e.target.matches('input, textarea')) { e.preventDefault(); search.focus(); search.select() }
@@ -267,7 +265,6 @@ if (window.SYNTAX) {
 		const target = document.getElementById(decodeURIComponent(location.hash.slice(1)))
 		if (!target?.matches('.entry')) return
 		if (target.hidden || search.value) reset()
-		$('details', target).open = true
 		// the entries above get their real height when they come into view, so it takes a second look
 		target.scrollIntoView()
 		requestAnimationFrame(() => target.scrollIntoView())
