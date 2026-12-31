@@ -20,17 +20,18 @@ original work here without a change; see [what is different](#what-is-different)
 
 ## Install
 
-1. Build the plugin. You need [Rust](https://rustup.rs):
-
-   ```
-   rustup target add wasm32-unknown-unknown
-   cargo build --release --target wasm32-unknown-unknown
-   ```
-
-2. Copy `target/wasm32-unknown-unknown/release/gourd_skript.wasm` into the folder `plugins` of your server.
+1. Download `gourd_skript.wasm` from the [release page](https://github.com/SoloHandCoder/gourd-skript/releases/latest).
+2. Put it into the folder `plugins` of your server.
 3. Start the server. If it runs already, type `plugins reload` in its console.
 
 Nothing has to be changed in `gourd.toml`.
+
+**To build it yourself** you need [Rust](https://rustup.rs). The file is in `target/wasm32-unknown-unknown/release` afterwards:
+
+```
+rustup target add wasm32-unknown-unknown
+cargo build --release --target wasm32-unknown-unknown
+```
 
 ## Your first script
 
