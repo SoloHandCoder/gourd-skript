@@ -45,7 +45,7 @@ always complete.
 
 ## Your first script
 
-Make a file `plugins/skript/hello.sk` with a text editor and put this into it:
+Make a file `plugins/Skript/hello.sk` with a text editor and put this into it:
 
 ```skript
 on join:
@@ -2788,7 +2788,7 @@ if custom model data of player's tool is 5:
 	send "That's the key"
 ```
 
-**It works as before but looks like another item, or like a model of a resource pack**
+**It works as before but looks like another item, or like a model of a resource pack. Write this last: what comes after it belongs to the other item**
 
 ```
 %items% that look[s] like %item%
@@ -2824,18 +2824,6 @@ Example:
 
 ```skript
 set slot 0 of {_menu} to gray stained glass pane without tooltip
-```
-
-**What an item gives to someone who holds or wears it, as the game shows it: 2 health is one heart, and 4 attack speed is what a hand has. The item loses what it gave by itself, so name everything it should have**
-
-```
-%items% with %number% (attack damage|attack speed|armo[u]r toughness|armo[u]r|[max[imum]] health|knockback resistance|reach|luck)
-```
-
-Example:
-
-```skript
-give player diamond sword with 20 attack damage with 1.6 attack speed
 ```
 
 **Puts a hidden mark on an item. Players can't see or fake it, so it is the best way to know the items of your scripts again**
@@ -4147,7 +4135,7 @@ Example:
 execute console command "/give %player% diamond"
 ```
 
-**Writes to the server's log, or to a file in plugins/skript/logs**
+**Writes to the server's log, or to a file in plugins/Skript/logs**
 
 ```
 log %texts% [(to|in) [file[s]] %texts%]
@@ -4782,7 +4770,7 @@ Example:
 send "%size of offline players% players have been here"
 ```
 
-**How many can be online, as the option max_players in plugins/skript/config.toml says**
+**How many can be online, as the option max_players in plugins/Skript/config.toml says**
 
 ```
 [the] max[imum] [number of] player[s] [(count|amount|number)]
@@ -5602,7 +5590,7 @@ Example:
 tame last spawned entity for player
 ```
 
-**Changes what mobs and players are able to do. The scale is how big someone is, 1 is normal; a jump strength of 0.42 is a player's, a step height of 1 climbs blocks without jumping. Players keep it until it is reset. Operators see a gray note in chat, because it is done with the command /attribute**
+**Changes what mobs and players are able to do. The scale is how big someone is, 1 is normal; a jump strength of 0.42 is a player's, a step height of 1 climbs blocks without jumping. Players keep it until it is reset**
 
 ```
 set [the] ((scale|body size)|jump (strength|power)|step height|attack damage|attack speed|movement speed|knockback resistance|reach|safe fall distance|follow range|gravity strength|base armo[u]r) [attribute] of %entities% to %number%
@@ -5690,7 +5678,7 @@ Example:
 make player swing arm
 ```
 
-**All hearts and all food**
+**All hearts and all food, and no more potion effects**
 
 ```
 (fully (heal|restore)|restore) %players%
@@ -6823,17 +6811,16 @@ Example:
 set the biome between {a} and {b} to desert
 ```
 
-**Makes a tree of the game grow, such as oak, birch, spruce, jungle, acacia, dark oak or cherry, or places any other feature or structure by its name**
+**Builds a structure of the game, such as an igloo, a pillager_outpost or a village_plains. All of it must be near players**
 
 ```
-(grow|plant|generate) [a[n]] <.+> tree (at|on) %locations%
-(place|generate) [the] (feature|structure) %text% (at|on) %locations%
+(place|generate) [the] structure %text% (at|on) %locations%
 ```
 
 Example:
 
 ```skript
-grow a cherry tree at player
+place the structure "igloo" at player
 ```
 
 ### Blocks: conditions

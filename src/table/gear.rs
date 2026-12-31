@@ -123,44 +123,6 @@ fn with_model_data(i: Item, n: Option<f32>) -> Item {
     let data = n.map(|n| [&[1], &n.to_be_bytes()[..], &[0, 0, 0]].concat());
     with_part(i, MODEL_DATA, data)
 }
-/// Which items the attributes of armour, tools and so on count for: hand, off hand or worn.
-fn worn_at(id: &str) -> i32 {
-    match () {
-        () if ["_helmet", "_chestplate", "_leggings", "_boots"].iter().any(|e| id.ends_with(e)) || id == "elytra" => 8,
-        () if id == "shield" || id == "totem_of_undying" => 2,
-        () => 1,
-    }
-}
-/// Tag, number of the attribute, id of the change, what a player has anyway.
-const GIVES: [(&str, i32, &str, f64); 8] = [
-    ("damage", 3, "base_attack_damage", 1.0),
-    ("speed", 5, "base_attack_speed", 4.0),
-    ("toughness", 2, "armor_toughness", 0.0),
-    ("armour", 1, "armor", 0.0),
-    ("health", 23, "max_health", 0.0),
-    ("knockback", 20, "knockback_resistance", 0.0),
-    ("reach", 13, "entity_interaction_range", 0.0),
-    ("luck", 21, "luck", 0.0),
-];
-fn with_attribute(i: Item, g: &(&str, i32, &str, f64), n: f64) -> Item {
-    let mut new = vec![];
-    varint(&mut new, g.1);
-    new.extend(text(&format!("minecraft:{}", g.2)));
-    new.extend((n - g.3).to_be_bytes());
-    // added, and shown as usual
-    varint(&mut new, 0);
-    varint(&mut new, worn_at(i.kind()));
-    varint(&mut new, 0);
-    let old = part(&i, ATTRIBUTES).unwrap_or_else(|| vec![0]);
-    let mut at = 0;
-    let Some(many) = read_varint(&old, &mut at) else { return i };
-    let mut data = vec![];
-    varint(&mut data, many + 1);
-    data.extend(new);
-    data.extend(&old[at..]);
-    with_part(i, ATTRIBUTES, Some(data))
-}
-
 const FOOD: [&str; 40] = [
     "apple", "baked_potato", "beef", "beetroot", "beetroot_soup", "bread", "carrot", "chicken", "chorus_fruit", "cod", "cooked_beef", "cooked_chicken", "cooked_cod",
     "cooked_mutton", "cooked_porkchop", "cooked_rabbit", "cooked_salmon", "cookie", "dried_kelp", "enchanted_golden_apple", "glow_berries", "golden_apple", "golden_carrot",
@@ -226,7 +188,7 @@ fn items(t: &mut Table) {
             Mode::RemoveAll => {}
         }
     });
-    t.expression(&["%items% that look[s] like %item%", "%items% with [item] model %text%"], ITEM, Many::As(0), "It works as before but looks like another item, or like a model of a resource pack.", "give player stick named \"&cFake\" that looks like diamond sword", |c| {
+    t.expression(&["%items% that look[s] like %item%", "%items% with [item] model %text%"], ITEM, Many::As(0), "It works as before but looks like another item, or like a model of a resource pack. Write this last: what comes after it belongs to the other item.", "give player stick named \"&cFake\" that looks like diamond sword", |c| {
         let model = if c.pattern() == 0 { c.item(1).map(|i| i.id().to_owned()) } else { c.text(1).map(|t| t.trim().to_lowercase().replace(' ', "_")) };
         let fine = |m: &String| !m.is_empty() && m.len() < 200 && m.chars().all(|c| c.is_ascii_alphanumeric() || "_-./:".contains(c));
         let Some(model) = model.filter(fine) else { return vec![] };
@@ -253,18 +215,6 @@ fn items(t: &mut Table) {
             with_part(i, TOOLTIP, Some(data))
         })
     });
-    t.expression(
-        &["%items% with %number% (damage:attack damage|speed:attack speed|toughness:armo[u]r toughness|armour:armo[u]r|health:[max[imum]] health|knockback:knockback resistance|reach:reach|luck:luck)"],
-        ITEM,
-        Many::As(0),
-        "What an item gives to someone who holds or wears it, as the game shows it: 2 health is one heart, and 4 attack speed is what a hand has. The item loses what it gave by itself, so name everything it should have.",
-        "give player diamond sword with 20 attack damage with 1.6 attack speed",
-        |c| {
-            let Some(g) = GIVES.iter().find(|g| c.tag(g.0)) else { return vec![] };
-            let n = c.num(1).unwrap_or(0.0);
-            all_with(c, |i| with_attribute(i, g, n))
-        },
-    );
     t.expression(&["%items% marked (as|with) %text%"], ITEM, Many::As(0), "Puts a hidden mark on an item. Players can't see or fake it, so it is the best way to know the items of your scripts again.", "give player blaze rod named \"&6Fire wand\" marked as \"fire wand\"", |c| {
         let m = c.text(1).unwrap_or_else(|| "".into());
         all_with(c, |i| i.tag(&m))
@@ -407,9 +357,6 @@ mod tests {
         is(POTION, "potion_contents");
         let details = ["unbreakable", "enchantments", "attribute_modifiers", "stored_enchantments", "dyed_color", "potion_contents", "trim"];
         details.iter().zip(DETAILS).for_each(|(name, n)| is(n, name));
-        for (_, n, name, _) in GIVES {
-            assert_eq!(id_of("attribute", name.trim_start_matches("base_")), Some(n as u16), "{name}");
-        }
     }
     #[test]
     fn food() {

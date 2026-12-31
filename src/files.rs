@@ -87,7 +87,7 @@ pub fn start() {
         }),
         Err(e) => {
             // scripts without their variables would do damage, for example give everyone their first money again
-            host::warn(&format!("the saved variables can't be read, so no script is loaded: {}. Look at plugins/skript/variables", e.message()));
+            host::warn(&format!("the saved variables can't be read, so no script is loaded: {}. Look at plugins/Skript/variables", e.message()));
         }
     }
 }
@@ -224,7 +224,7 @@ fn complete(done: Vec<Rc<Script>>, answer: Answer) {
         tell(&answer, &summary);
     }
     if answer.start && done.is_empty() {
-        host::info("There are no scripts yet. Put files that end with .sk into plugins/skript, then use /skript reload");
+        host::info("There are no scripts yet. Put files that end with .sk into plugins/Skript (with a big S, a folder called skript is another one), then use /skript reload");
     }
     for s in &done {
         fire_in(&s.name, Source::Load);

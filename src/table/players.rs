@@ -153,7 +153,7 @@ fn chat(t: &mut Table) {
             }
         },
     );
-    t.effect(&["log %texts% [(to|in) [file[s]] %-texts%]"], "Writes to the server's log, or to a file in plugins/skript/logs.", "log \"%player% opened the vault\" to file \"vault\"", |c| {
+    t.effect(&["log %texts% [(to|in) [file[s]] %-texts%]"], "Writes to the server's log, or to a file in plugins/Skript/logs.", "log \"%player% opened the vault\" to file \"vault\"", |c| {
         let files = c.texts(1);
         for l in c.texts(0) {
             if files.is_empty() {
@@ -402,7 +402,7 @@ fn about(t: &mut Table) {
     t.expression(&["[(all [[of] the]|the)] op[erator][s]"], PLAYER, Many::Many, "All operators who are online.", "send \"Help needed\" to all ops", |_| players().into_iter().filter(|p| p.is_op()).collect::<Vec<_>>());
     t.expression(&["[the] [online] player (count|amount|number)", "[the] (amount|number|size|count) of [all] [the] [online] players"], NUM, Many::One, "How many are online.", "send \"%player count% online\"", |_| players().len());
     t.expression(&["[(all [[of] the]|the)] offline[ ]players"], PLAYER, Many::Many, "Everyone who was here before, also those online.", "send \"%size of offline players% players have been here\"", |_| value::known_players());
-    t.expression(&["[the] max[imum] [number of] player[s] [(count|amount|number)]"], NUM, Many::One, "How many can be online, as the option max_players in plugins/skript/config.toml says.", "send \"%player count%/%max players%\"", |_| server::max_players() as usize);
+    t.expression(&["[the] max[imum] [number of] player[s] [(count|amount|number)]"], NUM, Many::One, "How many can be online, as the option max_players in plugins/Skript/config.toml says.", "send \"%player count%/%max players%\"", |_| server::max_players() as usize);
     t.expression(&["[the] offline[ ]player %text%", "[the] player %text%"], PLAYER, Many::One, "Someone by name. Offline players must have been here before.", "send \"%offline player \"Notch\"%\"", |c| {
         let n = c.text(0)?;
         find_player(&n).or_else(|| (c.pattern() == 0).then(|| value::known_player(&n)).flatten())

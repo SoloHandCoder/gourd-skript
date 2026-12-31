@@ -352,7 +352,7 @@ fn example_scripts_have_no_mistakes() {
         n += 1;
     }
     assert!(bad.is_empty(), "\n{}", bad.join("\n"));
-    assert!(n >= 8);
+    assert!(n >= 20);
 }
 #[test]
 fn places() {
@@ -399,6 +399,74 @@ fn items_that_are_also_entities() {
     assert!(understood("ban IP of victim").contains("IP(-| |)ban"));
 }
 /// Shows what isn't understood in scripts from elsewhere: `SCRIPTS=folder cargo test other_scripts -- --ignored --nocapture`
+#[test]
+fn more_about_lists() {
+    let l = "set {_l::*} to \"a\", \"b\", \"c\"\n";
+    let g = |more: &str, want: &[&str]| gives(&format!("{l}{more}"), want);
+    g("insert \"x\" and \"y\" at the start of {_l::*}\nlog \"%{_l::*}% %{_l::3}%\"", &["x, y, a, b and c a"]);
+    g("insert \"x\" at position 2 of {_l::*}\ninsert \"z\" at the end of {_l::*}\ninsert \"!\" at position 99 of {_l::*}\nlog \"%{_l::*}%\"", &["a, x, b, c, z and !"]);
+    g("set {_m::*} to 1 and 2\nswap {_l::*} with {_m::*}\nlog \"%{_l::*}% | %{_m::*}%\"", &["1 and 2 | a, b and c"]);
+    gives("set {_a} to 1\nset {_b} to \"two\"\nswap {_a} and {_b}\nlog \"%{_a}% %{_b}%\"", &["two 1"]);
+    g("log \"%page 2 of {_l::*} with 2 per page% %page count of {_l::*} with 2 per page% %size of page 3 of {_l::*} with 2 per page% %page count of {_none::*}%\"", &["c 2 0 1"]);
+    g("log \"%{_l::*} shifted by 1% | %{_l::*} shifted by -1% | %{_l::*} shifted by 7%\"", &["c, a and b | b, c and a | c, a and b"]);
+    g("log \"%every 2nd value of {_l::*}% | %common values of {_l::*} and (\"c\", \"d\" and \"a\")%\"", &["b | a and c"]);
+    let k = "set {_k::Ann} to 5\nset {_k::Bob} to 12\nset {_k::Cem} to 8\n";
+    let g = |more: &str, want: &[&str]| gives(&format!("{k}{more}"), want);
+    g("log \"%indices of the highest 2 values of {_k::*}% %index of the lowest value of {_k::*}% %the highest 2 values of {_k::*}% %the lowest 9 values of {_k::*}%\"", &["bob and cem ann 12 and 8 5, 8 and 12"]);
+    g("loop indices of the highest 10 values of {_k::*}:\n\tlog \"%loop-index%. %loop-value%: %{_k::%loop-value%}%\"", &["1. bob: 12", "2. cem: 8", "3. ann: 5"]);
+    gives("set {_v::*} to \"yes\", \"no\", \"yes\"\nlog \"%most common value of {_v::*}% %number of times \"yes\" is in {_v::*}% %number of times \"maybe\" is in {_v::*}%\"", &["yes 2 0"]);
+    gives("log \"%random value of 1, 2 and 3 weighted by 0, 5 and 0%\"", &["2"]);
+}
+#[test]
+fn commands_that_effects_need() {
+    assert_eq!(problems("command /tick:\n\ttrigger:\n\t\tsend \"a\""), ["1: some effects need the command /tick of the game, which your own replaces; use another name ()"]);
+    assert!(mistakes("command /tick:\n\ttrigger:\n\t\tsend \"a\"").is_empty());
+}
+#[test]
+fn more_about_numbers() {
+    gives("log \"%numbers from 10 to 0 in steps of 5% | %numbers from 1 to 2 in steps of 0.5%\"", &["10, 5 and 0 | 1, 1.5 and 2"]);
+    gives("log \"%14 as roman numeral% %1999 in roman numerals% %1 as ordinal% %12 as ordinal% %23 as ordinal%\"", &["XIV MCMXCIX 1st 12th 23rd"]);
+    gives("log \"%950 in short form% %1500 in short% %2500000 in short form% %7 with 3 digits%\"", &["950 1.5k 2.5M 007"]);
+    gives("if 4 is even:\n\tlog \"a\"\nif 4 isn't odd:\n\tlog \"b\"\nif 2.5 is not a whole number:\n\tlog \"c\"\nif 0.5 is odd:\n\tlog \"wrong\"\nif 2 in 1 chance:\n\tlog \"d\"\nif 0 in 5 chance:\n\tlog \"wrong\"", &["a", "b", "c", "d"]);
+    gives("log \"%sign(-4)% %cbrt(27)% %hypot(3, 4)% %lerp(10, 20, 0.5)% %mapRange(5, 0, 10, 0, 100)% %roundTo(13, 5)%\"", &["-1 3 5 15 50 15"]);
+    gives("log \"%percent(1, 4)% %gcd(12, 18)% %toBase(255, 16)% %fromBase(\"ff\", 16)% %toBase(5, 2)%\"", &["25 6 ff 255 101"]);
+    gives("set {_t} to (6 / 3) ticks\nlog \"%{_t}%\"", &["0.1 seconds"]);
+    gives("log \"%hsv(0)% %mixColors(hsv(0), hsv(240))%\"", &["#ff0000 #800080"]);
+}
+#[test]
+fn more_about_text() {
+    gives("log \"%\"a much too long text\" shortened to 8 characters% %\"abc\" padded to 5 with \".\"% %\"7\" padded to 3 characters with \"0\" on the left%\"", &["a muc... abc.. 007"]);
+    gives("log \"%occurrences of \"an\" in \"banana\"% %part of \"a:b:c\" before \":\"% %part of \"a:b:c\" after \":\"% %part of \"a:b:c\" after the last \":\"%\"", &["2 a b:c c"]);
+    gives("log \"%size of words of \"  one two  three\"% %share of capital letters in \"ABcd\"%\"", &["3 50"]);
+    gives("loop \"one two three four\" wrapped at 9 characters:\n\tlog loop-value", &["one two", "three", "four"]);
+    gives("if \"see www.example.com now\" contains a link:\n\tlog \"a\"\nif \"a.b\" doesn't contain a link:\n\tlog \"b\"\nif \"ABC\" is in upper case:\n\tlog \"c\"\nif \"aBC\" isn't upper case:\n\tlog \"d\"", &["a", "b", "c", "d"]);
+    gives("log \"%length of uncolored (progress bar of 5 out of 10 with 10 symbols)% %uncolored (progress bar of 1 out of 4 with 4 bars using \"#\")%\"", &["10 ####"]);
+}
+#[test]
+fn more_about_dates() {
+    // a Tuesday, 14 November 2023, 22:13:20
+    gives("log \"%year of now% %month of now% %day of now% %hour of now%:%minute of now%:%second of now% %month name of now% %weekday name of now%\"", &["2023 11 14 22:13:20 November Tuesday"]);
+    gives("log \"%start of the day formatted as \"yyyy-MM-dd HH:mm\"% %start of the week formatted as \"yyyy-MM-dd\"% %start of the year of now formatted as \"yyyy-MM-dd\"%\"", &["2023-11-14 00:00 2023-11-13 2023-01-01"]);
+    gives("log \"%95 seconds as clock% %2 hours as clock%\"", &["1:35 2:00:00"]);
+    gives("if now is today:\n\tlog \"a\"\nif 1 day ago is yesterday:\n\tlog \"b\"\nif now isn't on the weekend:\n\tlog \"c\"\nif now is on the same day as 3 hours ago:\n\tlog \"d\"\nif 2 days ago is yesterday:\n\tlog \"wrong\"", &["a", "b", "c", "d"]);
+}
+#[test]
+fn shapes_and_boxes() {
+    let ab = "set {_a} to location at 0, 60, 0 in world \"world\"\nset {_b} to location at 2, 62, 2 in world \"world\"\n";
+    let g = |more: &str, want: &[&str]| gives(&format!("{ab}{more}"), want);
+    let sizes = ["wall", "floor", "roof", "frame", "shell"].map(|w| format!("%size of {w} blocks between {{_a}} and {{_b}}%")).join(" ");
+    g(&format!("log \"{sizes}\""), &["24 9 9 20 26"]);
+    g("log \"%size of points on a circle around {_a} with radius 5 and 8 points% %size of points on a line from {_a} to {_b} every 1 block%\"", &["8 4"]);
+    g("log \"%distance between {_a} and random element of points on a sphere around {_a} with radius 5%\"", &["5"]);
+    g("if distance between {_a} and random location within 10 blocks of {_a} <= 10:\n\tlog \"near\"\nlog \"%chunk id of {_a}%\"\nif {_a} is in the same chunk as {_b}:\n\tlog \"same\"\nif {_a} isn't in the same chunk as location at 16, 60, 0 in world \"world\":\n\tlog \"other\"", &["near", "world 0 0", "same", "other"]);
+}
+#[test]
+fn marked_and_changed_items() {
+    gives("set {_i} to stick marked as \"wand\"\nif {_i} is marked as \"wand\":\n\tlog \"%mark of {_i}%\"\nif {_i} isn't marked as \"other\":\n\tlog \"ok\"\nif stick is marked as \"wand\":\n\tlog \"wrong\"", &["wand", "ok"]);
+    gives("set {_i} to stick with custom model data 7\nadd 2 to model data of {_i}\nlog \"%custom model data of {_i}%\"\ndelete model data of {_i}\nif model data of {_i} isn't set:\n\tlog \"gone\"", &["9", "gone"]);
+    gives("log \"%dye color of (leather boots dyed red)%\"\nif apple is edible:\n\tlog \"yes\"\nif stone isn't food:\n\tlog \"no\"", &["red", "yes", "no"]);
+}
+
 #[test]
 #[ignore]
 fn other_scripts() {

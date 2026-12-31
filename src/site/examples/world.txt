@@ -1492,22 +1492,19 @@ command /spring:
 	trigger:
 		set biome from location 20 north of player to location 20 south of player to cherry grove
 
-== effect grow condition tree at locations = Grow trees and more
--- A tree where you look.
-on right click with stick:
-	if player's tool is named "&aTree wand":
-		grow an oak tree at block above target block
--- A small forest.
-command /forest:
-	permission: my.admin
-	trigger:
-		loop 10 times:
-			grow a birch tree at location above highest block at random location within 15 blocks of player
--- A structure of the game.
+== effect place structure text at locations = Build a structure of the game
+-- An outpost full of enemies.
 command /outpost:
 	permission: my.admin
 	trigger:
 		place the structure "pillager_outpost" at player
+		broadcast "&cAn outpost has appeared near %player%!"
+-- An igloo to hide from the night.
+on right click with snow block:
+	if player is sneaking:
+		cancel event
+		remove 1 from item amount of player's tool
+		generate structure "igloo" at location 5 north of player
 
 == expression blocks next to blocks = Blocks at the sides
 -- A warning before the lava comes.

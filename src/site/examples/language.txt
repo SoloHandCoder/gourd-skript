@@ -2174,7 +2174,7 @@ command /names:
 
 == expression index of value objects in objects = Place of a value in a list
 -- Which place are you in the queue?
-command /place:
+command /my-place:
 	trigger:
 		set {_n} to index of the value player in {-waiting::*}
 		if {_n} is set:
@@ -2474,14 +2474,15 @@ command /top:
 	trigger:
 		send "&6&lMost kills"
 		loop indices of the highest 10 values of {kills::*}:
-			send "&e%loop-index%. &f%loop-value% &7- %{kills::%loop-value%}%"
+			# the names in the list are uuids, which stay when somebody has a new name
+			send "&e%loop-index%. &f%offline player loop-value% &7- %{kills::%loop-value%}%"
 -- A leaderboard at the side of the screen.
 every 10 seconds:
 	loop all players:
 		set {_p} to loop-player
 		set title of {_p}'s sidebar to "&6Richest"
 		loop indices of the highest 5 values of {money::*}:
-			set line loop-index parsed as number of {_p}'s sidebar to "&f%loop-value-2% &e%{money::%loop-value-2%}%"
+			set line loop-index parsed as number of {_p}'s sidebar to "&f%offline player loop-value-2% &e%{money::%loop-value-2%}%"
 
 == expression highest number values of objects = Highest and lowest values
 -- The three best results together.

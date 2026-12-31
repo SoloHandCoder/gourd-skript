@@ -1011,22 +1011,6 @@ command /show-sword:
 		create a menu named "&8Sword" with 1 row for player:
 			set slot 4 of event-inventory to diamond sword of sharpness 5 named "&bFor 500 coins" without details
 
-== expression items with number attack damage = Attributes of items
--- A very strong but slow axe.
-command /headsman:
-	permission: my.admin
-	trigger:
-		give player iron axe named "&4Headsman" with 30 attack damage with 0.5 attack speed
--- A helmet that gives 5 more hearts.
-command /crown:
-	permission: my.admin
-	trigger:
-		give player golden helmet named "&6Crown" with 10 health with 5 armor
--- A stick to hit from far away.
-command /long-stick:
-	trigger:
-		give player stick named "&eLong stick" with 3 reach
-
 == expression items marked as text = Mark an item
 -- A wand that no anvil can copy.
 command /wand:

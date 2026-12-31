@@ -15,7 +15,7 @@ always complete.
 
 ## Your first script
 
-Make a file `plugins/skript/hello.sk` with a text editor and put this into it:
+Make a file `plugins/Skript/hello.sk` with a text editor and put this into it:
 
 ```skript
 on join:

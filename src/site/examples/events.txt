@@ -938,8 +938,8 @@ on kill of zombie:
 	send action bar "&6+5 coins" to player
 -- Counts kills in fights between players.
 on kill of player:
-	add 1 to {kills::%player%}
-	broadcast "&c%player% &7beat &c%victim% &7(%{kills::%player%}% kills)"
+	add 1 to {kills::%uuid of player%}
+	broadcast "&c%player% &7beat &c%victim% &7(%{kills::%uuid of player%}% kills)"
 -- A chance for a rare head.
 on player kill of creeper:
 	a 1 in 20 chance:

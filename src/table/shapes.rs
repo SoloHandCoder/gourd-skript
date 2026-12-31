@@ -209,19 +209,14 @@ pub fn rows(t: &mut Table) {
         let ((w, p, q), biome) = (corners(c, 0, 1)?, c.text(2)?.to_lowercase().replace(' ', "_"));
         crate::names::exists(NameKind::Biome, &biome).then(|| run_command(format!("execute in {} run fillbiome {} {} {} {} {} {} {biome}", names(w), p.x, p.y, p.z, q.x, q.y, q.z)))
     });
-    t.effect(&["(grow|plant|generate) [a[n]] <.+> tree (at|on) %locations%", "(place|generate) [the] (feature:feature|structure) %text% (at|on) %locations%"], "Makes a tree of the game grow, such as oak, birch, spruce, jungle, acacia, dark oak or cherry, or places any other feature or structure by its name.", "grow a cherry tree at player", |c| {
-        let what = match c.pattern() {
-            0 => c.call.texts.first()?.clone(),
-            _ => c.text(0)?,
-        };
-        let name = what.trim().to_lowercase().replace(' ', "_");
+    t.effect(&["(place|generate) [the] structure %text% (at|on) %locations%"], "Builds a structure of the game, such as an igloo, a pillager_outpost or a village_plains. All of it must be near players.", "place the structure \"igloo\" at player", |c| {
+        let name = c.text(0)?.trim().to_lowercase().replace(' ', "_");
         if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || "_/:".contains(c)) {
             return None;
         }
-        let kind = if c.pattern() == 0 || c.tag("feature") { "feature" } else { "structure" };
-        for l in c.locations(if c.pattern() == 0 { 0 } else { 1 }) {
+        for l in c.locations(1) {
             let p = l.pos.block();
-            run_command(format!("execute in {} run place {kind} {name} {} {} {}", names(l.world), p.x, p.y, p.z));
+            run_command(format!("execute in {} run place structure {name} {} {} {}", names(l.world), p.x, p.y, p.z));
         }
         Some(())
     });

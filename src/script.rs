@@ -826,6 +826,11 @@ fn variables(n: &Node, p: &mut Parser, script: &mut Script) {
     }
 }
 
+/// Commands of the game that effects run.
+const NEEDED: [&str; 20] = [
+    "advancement", "attribute", "clone", "data", "difficulty", "execute", "fillbiome", "forceload", "gamerule", "place", "recipe", "setworldspawn", "spawnpoint", "spectate",
+    "spreadplayers", "stopsound", "swing", "tick", "transfer", "worldborder",
+];
 fn command(n: &Node, p: &mut Parser, script: &mut Script) {
     let line = n.text[8..].trim().trim_start_matches('/');
     let (name, rest) = line.split_once([' ', '<', '[']).map_or((line, ""), |(n, _)| (n, line[n.len()..].trim()));
@@ -835,6 +840,9 @@ fn command(n: &Node, p: &mut Parser, script: &mut Script) {
     }
     if script.commands.iter().any(|c| c.name == name) || scripts().iter().any(|s| s.name != script.name && s.commands.iter().any(|c| c.name == name)) {
         return p.problem(format!("there is already a command /{name} in a script"), None);
+    }
+    if NEEDED.contains(&&*name) {
+        p.warn(format!("some effects need the command /{name} of the game, which your own replaces; use another name"));
     }
     let base = Form {
         args: Rc::new([]),

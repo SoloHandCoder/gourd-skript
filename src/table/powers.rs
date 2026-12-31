@@ -59,7 +59,7 @@ fn mobs_and_health(t: &mut Table) {
     t.group("Mobs and health");
     t.effect(
         &[attributes!("set [the] ", " [attribute] of %entities% to %number%"), attributes!("set %entities%'[s] ", " [attribute] to %number%")],
-        "Changes what mobs and players are able to do. The scale is how big someone is, 1 is normal; a jump strength of 0.42 is a player's, a step height of 1 climbs blocks without jumping. Players keep it until it is reset. Operators see a gray note in chat, because it is done with the command /attribute.",
+        "Changes what mobs and players are able to do. The scale is how big someone is, 1 is normal; a jump strength of 0.42 is a player's, a step height of 1 climbs blocks without jumping. Players keep it until it is reset.",
         "set scale of player to 0.5",
         |c| {
             let (name, n) = (attribute(c), c.num(1).filter(|n| n.is_finite())?);
