@@ -1,0 +1,81 @@
+# The last one wins: /battle spreads all players, and the world border comes closer. /battle stop ends it.
+
+options:
+	size: 400
+	minutes: 8
+
+command /battle [<text="start">]:
+	permission: battle.admin
+	executable by: players
+	trigger:
+		if arg-1 is "stop":
+			end_battle()
+			broadcast "&7The battle was stopped."
+			stop
+		if {-battle::on} is set:
+			send "&cThere is already a battle."
+			stop
+		if online player count < 2:
+			send "&cYou need at least two players."
+			stop
+		set {-battle::on} to true
+		center the world border at player
+		set the size of the world border to {@size}
+		set {_middle} to location of player
+		set {-battle::fighters::*} to all players
+		loop {-battle::fighters::*}:
+			save inventory of loop-value in {battle inventories::%uuid of loop-value%::*}
+			clear inventory of loop-value
+			give loop-value stone sword, bow, 16 arrows and 8 bread
+			fully heal loop-value
+			make loop-value invulnerable
+			randomly teleport loop-value within {@size} / 3 blocks of {_middle}
+		loop numbers from 10 to 1 in steps of 1:
+			send title "&e%loop-value%" to all players for 1 second
+			wait 1 second
+			if {-battle::on} is not set:
+				stop
+		loop {-battle::fighters::*}:
+			make loop-value vulnerable
+		send title "&cFight!" to all players for 2 seconds
+		set the size of the world border to 20 over {@minutes} minutes
+
+function end_battle():
+	reset the world border
+	loop {-battle::fighters::*}:
+		give_back(loop-value)
+	delete {-battle::*}
+
+function give_back(p: player):
+	if {battle inventories::%uuid of {_p}%::*} is set:
+		make {_p} vulnerable
+		restore inventory of {_p} from {battle inventories::%uuid of {_p}%::*}
+		delete {battle inventories::%uuid of {_p}%::*}
+
+function battle_out(p: player):
+	{-battle::on} is set
+	{-battle::fighters::*} contains {_p}
+	remove {_p} from {-battle::fighters::*}
+	broadcast "&c%{_p}%&7 is out, &e%size of {-battle::fighters::*}%&7 left"
+	if size of {-battle::fighters::*} is 1:
+		set {_winner} to first element of {-battle::fighters::*}
+		send title "&6%{_winner}% wins!" to all players
+		launch a yellow firework at {_winner}
+		end_battle()
+
+on death of player:
+	if {-battle::fighters::*} contains victim:
+		clear drops
+		battle_out(victim)
+
+on respawn:
+	wait 1 tick
+	if {-battle::fighters::*} doesn't contain player:
+		give_back(player)
+
+on quit:
+	battle_out(player)
+
+on join:
+	if {-battle::fighters::*} doesn't contain player:
+		give_back(player)

@@ -1,0 +1,74 @@
+# Land of your own: /claim takes the 16 by 16 blocks you stand in, /unclaim gives them back, /trust lets a friend build.
+
+options:
+	most: 4
+
+function may_build(p: player, l: location) :: boolean:
+	set {_owner} to {land::%chunk id of {_l}%}
+	return true if {_owner} is not set
+	return true if {_owner} is uuid of {_p}
+	return true if {friends::%{_owner}%::%uuid of {_p}%} is set
+	return true if {_p} has permission "land.admin" else false
+
+command /claim:
+	executable by: players
+	trigger:
+		set {_id} to chunk id of player
+		if {land::%{_id}%} is set:
+			send "&cThis land belongs to %offline player {land::%{_id}%}%."
+			stop
+		if number of times uuid of player is in {land::*} >= {@most}:
+			send "&cYou already have {@most} pieces of land."
+			stop
+		set {land::%{_id}%} to uuid of player
+		send "&aThis land is yours now."
+		show_border(player)
+
+command /unclaim:
+	executable by: players
+	trigger:
+		if {land::%chunk id of player%} is not uuid of player:
+			send "&cThis isn't your land."
+			stop
+		delete {land::%chunk id of player%}
+		send "&7This land is free again."
+
+command /trust <offline player>:
+	executable by: players
+	trigger:
+		set {_who} to uuid of arg-1
+		if {friends::%uuid of player%::%{_who}%} is set:
+			delete {friends::%uuid of player%::%{_who}%}
+			send "&7%arg-1% can't build on your land any more."
+		else:
+			set {friends::%uuid of player%::%{_who}%} to true
+			send "&a%arg-1% can build on your land now."
+
+# only this player sees it
+function show_border(p: player):
+	set {_x} to rounded down (x-coordinate of {_p}) / 16
+	set {_z} to rounded down (z-coordinate of {_p}) / 16
+	set {_y} to y-coordinate of {_p}
+	set {_a} to location({_x} * 16, {_y}, {_z} * 16, world of {_p})
+	set {_b} to location({_x} * 16 + 16, {_y} + 3, {_z} * 16 + 16, world of {_p})
+	loop 10 times:
+		draw a box of happy villager particles from {_a} to {_b} for {_p}
+		wait 10 ticks
+
+on entering a new chunk:
+	set {_owner} to {land::%chunk id of new location%}
+	if {_owner} is not {land::%chunk id of past location%}:
+		if {_owner} is set:
+			send action bar "&eLand of %offline player {_owner}%" to player
+		else:
+			send action bar "&7Free land" to player
+
+on break or place:
+	if may_build(player, location of event-block) is false:
+		cancel event
+		send action bar "&cThis isn't your land" to player
+
+on right click on chest or barrel:
+	if may_build(player, location of event-block) is false:
+		cancel event
+		send action bar "&cThis isn't your chest" to player

@@ -1,0 +1,34 @@
+# Counts kills without dying, shows them at the side of the screen and gives rewards. Works with or without sidebar.sk.
+
+on kill of player or monster:
+	add 1 to {-streak::%uuid of player%}
+	set {_n} to {-streak::%uuid of player%}
+	if {_n} > ({best streak::%uuid of player%} ? 0):
+		set {best streak::%uuid of player%} to {_n}
+	play sound "entity.experience_orb.pickup" with pitch {_n} / 20 + 0.5 to player
+	# every fifth kill
+	if {_n} mod 5 is 0:
+		broadcast "&c%player%&7 has a streak of &e%{_n}%&7!"
+		draw a circle of flame particles around player with radius 1.5
+		apply strength 1 to player for 10 seconds
+		give player a golden apple
+
+on death of player:
+	if {-streak::%uuid of victim%} >= 5:
+		broadcast "&7The streak of &c%victim%&7 ends at &e%{-streak::%uuid of victim%}%&7."
+	delete {-streak::%uuid of victim%}
+
+every 1 second:
+	loop all players:
+		set {_p} to loop-player
+		if title of {_p}'s scoreboard is not set:
+			set title of {_p}'s scoreboard to "&c&lKills"
+		set line 9 of {_p}'s scoreboard to "&7Streak: &c%{-streak::%uuid of {_p}%} ? 0%"
+		set line 10 of {_p}'s scoreboard to "&7Best: &6%{best streak::%uuid of {_p}%} ? 0%"
+
+command /streaks:
+	description: The longest streaks
+	trigger:
+		send "&6The longest streaks:" to sender
+		loop indices of the highest 10 values of {best streak::*}:
+			send "&7%loop-iteration%. &f%offline player loop-value%&7: &c%{best streak::%loop-value%}%" to sender

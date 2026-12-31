@@ -1,0 +1,44 @@
+# A lucky block: something good or bad happens when you break a sponge. /luckyblock gives you one.
+
+command /luckyblock [<number=1>]:
+	permission: luckyblock.give
+	executable by: players
+	trigger:
+		give player arg-1 of sponge named "&e&lLucky block" with lore "&7Place it and break it!"
+
+on break of sponge:
+	cancel event
+	set event-block to air
+	set {_l} to location of event-block
+	draw a ball of yellow dust around {_l} with radius 1
+	# the higher the number, the more often it happens
+	set {_what} to random value of "diamonds", "tools", "money", "party", "zombies", "bomb" and "small" weighted by 20, 15, 20, 15, 15, 10 and 5
+	if {_what} is "diamonds":
+		drop 3 diamond at {_l}
+		send "&bDiamonds!" to player
+	else if {_what} is "tools":
+		drop iron pickaxe of efficiency 5 named "&eLucky pickaxe" at {_l}
+		send "&eA lucky pickaxe!" to player
+	else if {_what} is "money":
+		add 50 to {balance::%uuid of player%}
+		send "&6You found $50!" to player
+	else if {_what} is "party":
+		launch a red firework at {_l}
+		loop points on a circle around {_l} with radius 2 and 6 points:
+			drop a cookie at loop-value
+		send "&dParty!" to player
+	else if {_what} is "zombies":
+		loop 3 times:
+			spawn a zombie at random location within 3 blocks of {_l}
+		send "&2You are not alone ..." to player
+	else if {_what} is "bomb":
+		send "&cRun!" to player
+		loop 3 times:
+			play sound "block.note_block.hat" at {_l}
+			wait 1 second
+		create a safe explosion with force 3 at {_l}
+	else:
+		send "&dYou feel small ..." to player
+		set scale of player to 0.4
+		wait 30 seconds
+		reset scale of player

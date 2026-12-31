@@ -1,0 +1,51 @@
+# A crate with prizes: /setcrate makes the chest you look at a crate, /cratekey gives a key for it.
+
+on load:
+	delete {-prizes::*} and {-chances::*}
+	set {-prizes::*} to 16 iron ingot, 8 gold ingot, 3 diamond, an enchanted golden apple and netherite sword of sharpness 5 named "&6Jackpot"
+	set {-chances::*} to 50, 30, 15, 4 and 1
+
+command /setcrate:
+	permission: crates.admin
+	executable by: players
+	trigger:
+		if player's target block is a chest:
+			set {crate} to location of player's target block
+			send "&aThis is the crate now."
+		else:
+			send "&cLook at a chest."
+
+command /cratekey <player> [<number=1>]:
+	permission: crates.admin
+	trigger:
+		give arg-1 arg-2 of tripwire hook named "&eCrate key" with lore "&7Click the crate with it" marked as "crate key"
+		send "&aYou got a crate key!" to arg-1
+
+on right click on chest:
+	location of event-block is {crate}
+	cancel event
+	if player's tool is not marked as "crate key":
+		send action bar "&cYou need a crate key" to player
+		stop
+	if player is on cooldown "crate":
+		stop
+	start cooldown "crate" of 4 seconds for player
+	remove 1 from item amount of player's tool
+	set {_prize} to random value of {-prizes::*} weighted by {-chances::*}
+	set {_menu} to chest inventory named "&8What will it be?" with 3 rows
+	fill {_menu} with black stained glass pane named " " without tooltip
+	open {_menu} to player
+	# faster at first, then slower
+	loop 12 times:
+		set slot 13 of {_menu} to random element of {-prizes::*}
+		play sound "block.note_block.hat" to player
+		wait (loop-number / 3) ticks
+	set slot 13 of {_menu} to {_prize}
+	fill the border of {_menu} with lime stained glass pane named " " without tooltip
+	give player {_prize}
+	play sound "entity.player.levelup" to player
+	send "&aYou won &f%{_prize}%&a!" to player
+
+on inventory click:
+	name of event-inventory is "&8What will it be?"
+	cancel event

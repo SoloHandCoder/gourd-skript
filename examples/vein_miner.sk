@@ -1,0 +1,20 @@
+# Sneak while you break a log or ore, and the whole tree or vein comes down.
+
+options:
+	most: 64
+
+on break of any log or any ore:
+	player is sneaking
+	gamemode of player is survival
+	# blocks that this script breaks must not start it again
+	{-vein::%player%} is not set
+	set {-vein::%player%} to true
+	set {_n} to 0
+	loop blocks connected to event-block up to {@most}:
+		if loop-block is not event-block:
+			break loop-block using player's tool
+			add 1 to {_n}
+	delete {-vein::%player%}
+	if {_n} > 0:
+		damage player's tool by {_n}
+		send action bar "&a+%{_n}% blocks" to player

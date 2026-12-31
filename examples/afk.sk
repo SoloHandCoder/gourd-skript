@@ -1,0 +1,32 @@
+# Shows in the tab list who is away, and kicks those who are away for too long. /afk says it at once.
+
+options:
+	away after: 3 minutes
+	kick after: 30 minutes
+
+command /afk:
+	executable by: players
+	trigger:
+		set {-afk::%player%} to location of player
+		send "&7You are away until you move."
+		broadcast "&7%player% is away"
+
+every 1 second:
+	loop all players:
+		if {-afk::%loop-player%} is set:
+			if idle time of loop-player < 1 second:
+				if distance between loop-player and {-afk::%loop-player%} > 0.5:
+					delete {-afk::%loop-player%}
+					reset tab list name of loop-player
+					broadcast "&7%loop-player% is back"
+			else if idle time of loop-player > {@kick after}:
+				if loop-player doesn't have permission "afk.stay":
+					kick loop-player due to "&eYou were away for too long"
+		else if idle time of loop-player > {@away after}:
+			set {-afk::%loop-player%} to location of loop-player
+			broadcast "&7%loop-player% is away"
+		if {-afk::%loop-player%} is set:
+			set tab list name of loop-player to "&8%loop-player% (away)"
+
+on quit:
+	delete {-afk::%player%}

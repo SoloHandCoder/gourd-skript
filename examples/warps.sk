@@ -1,0 +1,71 @@
+# Places for everybody: /setwarp, /delwarp, /warp and a menu with pages: /warps.
+
+command /setwarp <text>:
+	permission: warps.admin
+	executable by: players
+	trigger:
+		set {warps::%arg-1%} to location of player
+		# what you hold is the picture in the menu
+		set {warp icons::%arg-1%} to type of player's tool
+		send "&aWarp &f%arg-1%&a saved."
+
+command /delwarp <text>:
+	permission: warps.admin
+	trigger:
+		if {warps::%arg-1%} is not set:
+			send "&cThere is no warp called &f%arg-1%&c." to sender
+			stop
+		delete {warps::%arg-1%} and {warp icons::%arg-1%}
+		send "&7Warp &f%arg-1%&7 deleted." to sender
+
+function go_to_warp(p: player, name: text):
+	if {warps::%{_name}%} is not set:
+		send "&cThere is no warp called &f%{_name}%&c. Look at /warps." to {_p}
+		stop
+	if {_p} is on cooldown "warp":
+		send "&cWait %cooldown "warp" of {_p}%." to {_p}
+		stop
+	start cooldown "warp" of 5 seconds for {_p}
+	teleport {_p} to {warps::%{_name}%}
+	play sound "entity.enderman.teleport" at {_p}
+	send action bar "&aWelcome to %{_name}%" to {_p}
+
+command /warp <text>:
+	description: Goes to a warp
+	executable by: players
+	suggestions:
+		set suggestions of arg-1 to indices of {warps::*}
+	trigger:
+		go_to_warp(player, arg-1)
+
+command /warps [<number=1>]:
+	description: All warps in a menu
+	executable by: players
+	trigger:
+		set {_names::*} to indices of {warps::*}
+		if {_names::*} is not set:
+			send "&7There are no warps yet. Make one with /setwarp <name>."
+			stop
+		set {_page} to arg-1
+		set {_pages} to page count of {_names::*} with 27 per page
+		create a menu named "&8Warps, page %{_page}% of %{_pages}%" with 4 rows for player:
+			set slots of row 4 of event-inventory to gray stained glass pane named " " without tooltip
+			loop page {_page} of {_names::*} with 27 per page:
+				set {_icon} to {warp icons::%loop-value%} ? compass
+				if {_icon} is air:
+					set {_icon} to compass
+				set slot loop-iteration - 1 of event-inventory to {_icon} named "&a%loop-value%" with lore "&7Click to go there" marked as "warp %loop-value%"
+			if {_page} > 1:
+				set slot 27 of event-inventory to arrow named "&eBack" marked as "page %{_page} - 1%"
+			if {_page} < {_pages}:
+				set slot 35 of event-inventory to arrow named "&eNext" marked as "page %{_page} + 1%"
+
+on inventory click:
+	set {_mark} to mark of clicked item
+	if {_mark} starts with "warp ":
+		cancel event
+		close inventory of player
+		go_to_warp(player, part of {_mark} after "warp ")
+	else if {_mark} starts with "page ":
+		cancel event
+		make player execute command "/warps %part of {_mark} after "page "%"

@@ -1,0 +1,64 @@
+# A parkour with a timer, checkpoints and the best times: stand there and type /parkour start, /parkour checkpoint and /parkour end.
+
+command /parkour <text>:
+	description: Sets the places of the parkour
+	usage: /parkour <start|checkpoint|end|clear>
+	permission: parkour.admin
+	executable by: players
+	trigger:
+		if arg-1 is "start" or "end":
+			set {parkour::%arg-1%} to location of player
+			send "&aThe %arg-1% is here."
+		else if arg-1 is "checkpoint":
+			add location of player to {parkour::checkpoints::*}
+			send "&aCheckpoint %size of {parkour::checkpoints::*}% is here."
+		else if arg-1 is "clear":
+			delete {parkour::*}
+			send "&7The parkour is gone. The best times stay."
+		else:
+			send "&cUse start, checkpoint, end or clear."
+
+on leaving the area within 1.5 blocks of {parkour::start}:
+	set {-parkour::%player%::since} to now
+	set {-parkour::%player%::back} to {parkour::start}
+	play sound "block.note_block.pling" to player
+	send action bar "&aGo!" to player
+
+on player moving:
+	{-parkour::%player%::since} is set
+	# fallen down: back to the last checkpoint
+	if y-coordinate of player < (y-coordinate of {-parkour::%player%::back}) - 8:
+		teleport player to {-parkour::%player%::back}
+		stop
+	loop {parkour::checkpoints::*}:
+		if distance between player and loop-value < 1.5:
+			if {-parkour::%player%::back} is not loop-value:
+				set {-parkour::%player%::back} to loop-value
+				send action bar "&bCheckpoint!" to player
+
+on entering the area within 1.5 blocks of {parkour::end}:
+	{-parkour::%player%::since} is set
+	set {_time} to time since {-parkour::%player%::since}
+	delete {-parkour::%player%::*}
+	send title "&6%{_time} as stopwatch%" with subtitle "&7You made it!" to player
+	draw a spiral of happy villager particles around player with radius 1 and height 2
+	set {_old} to {parkour best::%uuid of player%}
+	if {_old} is set:
+		{_time} < {_old}
+	set {parkour best::%uuid of player%} to {_time}
+	broadcast "&e%player%&7 has a new best time: &a%{_time} as stopwatch%"
+
+every 2 ticks:
+	loop all players:
+		if {-parkour::%loop-player%::since} is set:
+			send action bar "&e%time since {-parkour::%loop-player%::since} as stopwatch%" to loop-player
+
+on quit:
+	delete {-parkour::%player%::*}
+
+command /parkourtop:
+	description: The best times of the parkour
+	trigger:
+		send "&6The fastest:" to sender
+		loop indices of the lowest 10 values of {parkour best::*}:
+			send "&7%loop-iteration%. &f%offline player loop-value%&7: &a%{parkour best::%loop-value%} as stopwatch%" to sender
