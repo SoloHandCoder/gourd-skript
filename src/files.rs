@@ -36,8 +36,8 @@ struct Files {
     work: Option<Work>,
     waiting: VecDeque<(Vec<String>, Answer)>,
     commands: HashMap<String, Vec<CommandHandle>>,
-    /// Some script uses `last attacker`.
-    attackers: bool,
+    /// Some script uses `last attacker` or makes things invulnerable.
+    damage: bool,
 }
 thread_local!(static FILES: RefCell<Files> = RefCell::default());
 
@@ -125,7 +125,7 @@ fn stop(name: &str) {
     script::unload(name);
     let commands = FILES.with_borrow_mut(|f| f.commands.remove(name)).unwrap_or_default();
     commands.iter().for_each(|c| c.remove());
-    events::wire(FILES.with_borrow(|f| f.attackers));
+    events::wire(FILES.with_borrow(|f| f.damage));
 }
 fn go_on(work: Work, until: u64) -> Option<Work> {
     match work {
@@ -144,8 +144,12 @@ fn go_on(work: Work, until: u64) -> Option<Work> {
                     Ok(b) => {
                         // old editors on Windows save other letters
                         let text = String::from_utf8(b).unwrap_or_else(|e| e.into_bytes().iter().map(|b| *b as char).collect());
-                        if text.to_lowercase().contains("last attacker") {
-                            FILES.with_borrow_mut(|f| f.attackers = true);
+                        let low = text.to_lowercase();
+                        if ["last attacker", "vulnerable", "vincible", "god mode"].iter().any(|w| low.contains(w)) {
+                            FILES.with_borrow_mut(|f| f.damage = true);
+                        }
+                        if ["idle", "afk"].iter().any(|w| low.contains(w)) {
+                            crate::server::WATCH_IDLE.set(true);
                         }
                         done.push(Loading::new(&f, &text));
                     }
@@ -184,7 +188,7 @@ fn complete(done: Vec<Rc<Script>>, answer: Answer) {
         }
         FILES.with_borrow_mut(|f| f.commands.insert(s.name.to_string(), handles));
     }
-    events::wire(FILES.with_borrow(|f| f.attackers));
+    events::wire(FILES.with_borrow(|f| f.damage));
     crate::run::reset_complaints();
     let (mut errors, mut warnings) = (0, 0);
     let mut lines = vec![];

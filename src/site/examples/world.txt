@@ -1375,3 +1375,298 @@ on break:
 	set {_things::*} to drops of event-block using player's tool
 	cancel drops
 	give player {_things::*}
+
+== effect set size of world border to number = Size of the world border
+-- A battle that gets closer and closer.
+command /battle:
+	permission: my.admin
+	trigger:
+		center the world border at spawn
+		set the size of the world border to 500
+		wait 1 minute
+		set the size of the world border to 50 over 10 minutes
+		broadcast "&cThe border closes in!"
+-- A bigger world for more players.
+on join:
+	if online player count > {record}:
+		set {record} to online player count
+		set world border to {record} * 1000 over 30 seconds
+
+== effect grow world border by number = Grow or shrink the world border
+-- One block for every diamond.
+on break of diamond ore:
+	grow the world border by 1 block over 1 second
+	broadcast "&b%player% made the world bigger!"
+-- Smaller with every death.
+on death of player:
+	shrink the world border by 10 blocks over 5 seconds
+
+== effect center world border at location = Middle of the world border
+-- The border around me.
+command /border-here:
+	permission: my.admin
+	trigger:
+		center world border at player
+		set size of world border to 100
+-- A new place for every round.
+command /new-round:
+	permission: my.admin
+	trigger:
+		move the world border to random location within 5000 blocks of spawn
+
+== effect remove world border = Remove the world border
+-- The game is over.
+command /end-battle:
+	permission: my.admin
+	trigger:
+		reset the world border
+		broadcast "&aThe world is open again."
+-- Every start begins without one.
+on server start:
+	remove the world border of world "world"
+
+== effect freeze game = Freeze the game
+-- A pause for everybody.
+command /pause:
+	permission: my.admin
+	trigger:
+		freeze the game
+		broadcast "&bShort break! Nothing moves."
+-- And on again.
+command /unpause:
+	permission: my.admin
+	trigger:
+		unfreeze the game
+		broadcast "&aOn we go."
+
+== effect set tick rate to number = Speed of the game
+-- Slow motion for some seconds.
+on kill of ender dragon:
+	set tick rate to 5
+	wait 20 ticks
+	reset tick rate
+-- Try how fast it can be.
+command /speed <number>:
+	permission: my.admin
+	trigger:
+		set the game tick rate to arg-1
+		send "&7Now %arg-1% ticks per second."
+
+== effect keep chunk of locations loaded = Keep a place loaded
+-- A farm that works at night, too.
+command /keepfarm:
+	permission: my.admin
+	trigger:
+		keep the chunk at player loaded
+		set {farm} to player's location
+		send "&aThis farm never sleeps."
+-- That's enough.
+command /stopfarm:
+	permission: my.admin
+	trigger:
+		stop keeping the chunk at {farm} loaded
+		delete {farm}
+
+== effect clone blocks between location and location to location = Copy a part of the world
+-- Repairs the arena from a copy that nobody can reach.
+command /fix-arena:
+	permission: my.admin
+	trigger:
+		clone the blocks between {arena copy::1} and {arena copy::2} to {arena}
+		broadcast "&aThe arena is new again."
+-- Makes that copy.
+command /save-arena:
+	permission: my.admin
+	trigger:
+		clone all blocks from {arena::1} to {arena::2} to location at 1000, 200, 1000 in world "world"
+
+== effect set biome between location and location to biome = Change a biome
+-- Winter in the garden.
+command /winter:
+	permission: my.admin
+	trigger:
+		set the biome between {garden::1} and {garden::2} to snowy plains
+-- Cherry trees everywhere.
+command /spring:
+	permission: my.admin
+	trigger:
+		set biome from location 20 north of player to location 20 south of player to cherry grove
+
+== effect grow condition tree at locations = Grow trees and more
+-- A tree where you look.
+on right click with stick:
+	if player's tool is named "&aTree wand":
+		grow an oak tree at block above target block
+-- A small forest.
+command /forest:
+	permission: my.admin
+	trigger:
+		loop 10 times:
+			grow a birch tree at location above highest block at random location within 15 blocks of player
+-- A structure of the game.
+command /outpost:
+	permission: my.admin
+	trigger:
+		place the structure "pillager_outpost" at player
+
+== expression blocks next to blocks = Blocks at the sides
+-- A warning before the lava comes.
+on break:
+	loop blocks next to event-block:
+		if loop-block is lava:
+			send "&cLava behind it!" to player
+			stop
+-- Torches spread light.
+on place of glowstone:
+	loop all blocks touching event-block:
+		if loop-block is air:
+			play 3 glow particles at loop-block
+
+== expression blocks connected to block = Connected blocks
+-- A whole tree falls with one hit.
+on break of any log:
+	if player is sneaking:
+		break blocks connected to event-block up to 60
+-- A whole vein at once.
+on break of diamond ore:
+	send "&b%size of blocks connected to event-block% diamonds in this vein!" to player
+-- Paint for everything that touches.
+on right click with pink dye:
+	set blocks attached to event-block up to 200 to pink wool
+
+== expression wall blocks between location and location = Walls, floor, roof and frame
+-- A house in a second.
+command /house:
+	trigger:
+		set {_a} to location 3 north of player
+		set {_b} to location 4 above {_a} offset by vector(6, 0, 6)
+		set wall blocks between {_a} and {_b} to oak planks
+		set roof blocks between {_a} and {_b} to spruce planks
+		set floor blocks between {_a} and {_b} to stone bricks
+-- Shows the edges of an area.
+command /edges:
+	permission: my.admin
+	trigger:
+		set frame blocks between {area::1} and {area::2} to glowstone
+-- A cage that is hollow inside.
+command /cage <player>:
+	permission: my.admin
+	trigger:
+		set {_l} to location of arg-1
+		set shell blocks from {_l} offset by vector(-2, -1, -2) to {_l} offset by vector(2, 3, 2) to glass
+
+== effect draw circle of particles around location with radius number = Circles, balls and spirals
+-- A ring of fire around the wizard.
+on right click with blaze rod:
+	draw a circle of flame particles around player with radius 3
+	loop all mobs in radius 3 of player:
+		ignite loop-value for 3 seconds
+-- A ball of dust where the bomb is.
+command /bomb:
+	trigger:
+		loop 3 times:
+			draw a ball of red dust around {bomb} with radius loop-number
+			wait 1 second
+		create a safe explosion with force 3 at {bomb}
+-- A spiral for a new level.
+on level up:
+	draw a spiral of happy villager particles around player with radius 1 and height 2.5
+
+== effect draw line of particles from location to location = Lines and boxes
+-- The beam of a wand.
+on right click with stick:
+	if target point of player is set:
+		draw a line of light blue dust from player's head to target point of player
+-- Shows you the borders of your land, and nobody else.
+command /borders:
+	trigger:
+		loop 10 times:
+			draw a box of flame particles from {land::1} to {land::2} for player
+			wait 1 second
+
+== expression points of circle around location with radius number = Points on a circle or ball
+-- Guards all around the king.
+command /guards:
+	permission: my.admin
+	trigger:
+		loop points on a circle around player with radius 4 and 6 points:
+			spawn an iron golem at loop-value
+-- A dome made of glass.
+command /dome:
+	permission: my.admin
+	trigger:
+		set {_l} to player's location
+		loop points on a sphere around {_l} with radius 6 and 1500 points:
+			set block at loop-value to glass
+
+== expression points of line between location and location = Points on a line or box
+-- A bridge to where you look.
+command /bridge:
+	trigger:
+		loop points on a line from block below player to target block every 1 block:
+			set block at loop-value to oak planks
+-- Fireworks along the way.
+command /parade:
+	permission: my.admin
+	trigger:
+		loop points on a line between {street::1} and {street::2} every 5 blocks:
+			launch a red firework at loop-value
+			wait 10 ticks
+
+== expression points of spiral around location with radius number and height number = Points on a spiral
+-- A star that flies around you.
+command /star:
+	trigger:
+		loop points on a spiral around player with radius 1.5 and height 3:
+			draw 1 end rod particle at loop-value
+			wait 1 tick
+-- Spiral stairs.
+command /stairs:
+	permission: my.admin
+	trigger:
+		loop points on a spiral around player with radius 4 and height 20 and 2 turns:
+			set block at loop-value to stone bricks
+
+== expression random location within number block of location = Place by chance
+-- Zombies come out of the dark.
+command /attack:
+	permission: my.admin
+	trigger:
+		loop 10 times:
+			spawn a zombie at random location within 12 blocks of player
+-- Gifts fall from the sky.
+every 10 minutes:
+	drop diamond at random location within 30 blocks around location 40 above spawn
+
+== expression chunk id of locations = Name of a chunk
+-- Land that belongs to somebody.
+command /claim:
+	trigger:
+		set {_id} to chunk id of player
+		if {land::%{_id}%} is set:
+			send "&cThis land belongs to %{land::%{_id}%}%."
+		else:
+			set {land::%{_id}%} to player
+			send "&aThis land is yours now."
+-- Nobody else may build there.
+on place:
+	set {_owner} to {land::%chunk id of event-block%}
+	if {_owner} is set:
+		if {_owner} isn't player:
+			cancel event
+
+== condition location is in the same chunk as location = In the same chunk
+-- Only near the shop.
+command /buy:
+	trigger:
+		if player is not in the same chunk as {shop}:
+			send "&cCome to the shop first."
+			stop
+		give player an apple
+-- Are they neighbours?
+command /near <player>:
+	trigger:
+		if player is in the same chunk as arg-1:
+			send "&a%arg-1% is very near!"
+		else:
+			send "&7No, %arg-1% isn't here."

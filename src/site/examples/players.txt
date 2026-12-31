@@ -1404,3 +1404,161 @@ on join:
 	if player's ender chest contains bedrock:
 		remove all bedrock from player's ender chest
 		send "&cBedrock isn't allowed here." to player
+
+== effect set respawn point of players to location = Set where players respawn
+-- A camp to come back to.
+command /camp:
+	trigger:
+		set respawn point of player to player's location
+		send "&aYou wake up here from now on."
+-- Every new level of a tower is a checkpoint.
+on right click on beacon:
+	set player's respawn location to location above event-block
+	send "&bCheckpoint!" to player
+
+== effect grant advancement text to players = Give or take advancements
+-- An advancement as a reward.
+command /expert <player>:
+	permission: my.admin
+	trigger:
+		grant advancement "story/mine_diamond" to arg-1
+		send "&aDone."
+-- Starts again from the beginning.
+command /forget-nether:
+	trigger:
+		revoke advancement "nether/root" from player
+		send "&7As if you had never been there."
+
+== effect unlock recipe items of players = Show recipes
+-- All recipes for those who are new.
+on first join:
+	unlock all recipes for player
+-- A teacher for one recipe.
+command /learn:
+	trigger:
+		if player's level < 5:
+			send "&cYou need level 5."
+			stop
+		remove 5 from player's level
+		unlock the recipe for ender chest for player
+		send "&dNow you know how to make an ender chest."
+
+== effect transfer players to text = Send to another server
+-- A command to go to the lobby.
+command /lobby:
+	trigger:
+		send "&7Off to the lobby ..."
+		transfer player to "lobby.example.com"
+-- Everyone moves before the server stops.
+command /evacuate:
+	permission: my.admin
+	trigger:
+		broadcast "&eWe move to another server in 5 seconds."
+		wait 5 seconds
+		transfer all players to server "backup.example.com" on port 25570
+
+== expression idle time of players = How long someone is away
+-- Kicks those who are away for too long.
+every 1 minute:
+	loop all players:
+		if idle time of loop-player > 15 minutes:
+			kick loop-player due to "&eYou were away for too long"
+-- Shows in the tab list who is away.
+every 10 seconds:
+	loop all players:
+		if afk time of loop-player > 3 minutes:
+			set tab list name of loop-player to "&8%loop-player% (away)"
+		else:
+			reset tab list name of loop-player
+-- Is it worth waiting for an answer?
+command /away <player>:
+	trigger:
+		send "&7%arg-1% did something %idle time of arg-1% ago."
+
+== expression spectator target of players = Watch through someone's eyes
+-- Lets a dead player watch the killer.
+on respawn:
+	set {_killer} to {-killer::%player%}
+	if {_killer} is online:
+		set gamemode of player to spectator
+		wait 1 tick
+		set spectator target of player to {_killer}
+-- Looks what somebody does.
+command /watch <player>:
+	permission: my.admin
+	trigger:
+		set player's gamemode to spectator
+		set player's spectator target to arg-1
+-- And stops watching.
+command /unwatch:
+	permission: my.admin
+	trigger:
+		if spectator target of player is set:
+			delete spectator target of player
+
+== expression op level of players = Operator level
+-- Only the highest operators see the memory.
+command /server-info:
+	trigger:
+		if op level of player >= 4:
+			send "&7RAM: %ram% MB"
+		else:
+			send "&7TPS: %tps%"
+-- Who may do what?
+command /ops:
+	trigger:
+		loop all ops:
+			send "&e%loop-player%&7: level %op level of loop-player%"
+
+== expression target point of players = The point someone looks at
+-- A laser pointer.
+every 2 ticks:
+	loop all players:
+		if loop-player is holding a blaze rod:
+			draw 1 flame particle at target point of loop-player
+-- Drops a gift where you look.
+command /gift:
+	trigger:
+		if target point of player is set:
+			drop a diamond at player's target point
+		else:
+			send "&cLook at something nearer."
+
+== expression target face of players = The side someone looks at
+-- Builds at the side you look at.
+on right click with stick:
+	if target face of player is "up":
+		set block above player's target block to torch
+	else:
+		send action bar "&cLook at the top of a block" to player
+-- For testing.
+command /side:
+	trigger:
+		send "&7You look at the &f%target block face of player% &7side."
+
+== effect split bossbars into number part = Split a boss bar
+-- One part for each wave of a fight.
+command /waves:
+	trigger:
+		create a red boss bar titled "&cWave 1 of 10" for all players
+		split the last created boss bar into 10 parts
+		set progress of last created boss bar to 10
+-- Lines only in the last minute.
+every 1 second:
+	if {-bar} is set:
+		if progress of {-bar} < 20:
+			split {-bar} into 20 segments
+		else:
+			split {-bar} into 1 part
+
+== effect always show bossbars = Show a boss bar to everyone
+-- A bar with news that everyone sees, also later.
+on load:
+	create a yellow boss bar titled "&6Double coins this weekend!"
+	set {-news} to last created boss bar
+	always show {-news}
+-- An end for the news.
+command /no-news:
+	permission: my.admin
+	trigger:
+		stop showing {-news}

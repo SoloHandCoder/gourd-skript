@@ -417,10 +417,20 @@ fn worlds(t: &mut Table) {
         e.map(|e| c.run.eval(&e)).unwrap_or_default().iter().filter_map(world).collect::<Vec<_>>()
     });
     t.expression(&["[(all [[of] the]|the)] worlds"], WORLD, Many::Many, "All worlds.", "loop all worlds:\n    send \"%loop-world%\"", |_| vec![overworld(), gourd_plugin::nether(), gourd_plugin::the_end()]);
-    t.expression(&["[the] spawn[s] [(point|location)[s]] [of %-worlds%]", "%worlds%'[s] spawn[s] [(point|location)[s]]"], LOC, Many::One, "Where new players start.", "teleport player to spawn", |c| match c.world(0) {
+    t.expression(&["[the] spawn[s] [(point|location)[s]] [of %-worlds%]", "%worlds%'[s] spawn[s] [(point|location)[s]]"], LOC, Many::One, "Where new players start. It can be set, only in the world `world`.", "teleport player to spawn", |c| match c.world(0) {
         // the other worlds have no spawn of their own
         Some(w) if w != overworld() => w.at(Pos::new(0.5, 100.0, 0.5)),
         _ => spawn_location(),
+    })
+    .changed(LOC, |_, mode, new| {
+        if let (Mode::Set, Some(l)) = (mode, new.first().and_then(Value::location)) {
+            if l.world == overworld() {
+                let p = l.pos.block();
+                run_command(format!("setworldspawn {} {} {} {:.1} {:.1}", p.x, p.y, p.z, l.yaw.rem_euclid(360.0), l.pitch));
+            } else {
+                crate::run::complain("only the world \"world\" has a spawn".into());
+            }
+        }
     });
     t.expression(&["[the] time[s] [([with]in|of) %-worlds/entities%]", "%worlds/entities%'[s] time[s]"], TIME, Many::One, "The time of day in the game.", "set time in world \"world\" to 7:00", |_| Value::Time((gourd_plugin::time_of_day() % 24000) as i32)).changed(TIME | SPAN | NUM, |_, mode, new| {
         let now = gourd_plugin::time_of_day();
@@ -456,7 +466,7 @@ fn worlds(t: &mut Table) {
         let d = ["peaceful", "easy", "normal", "hard"].into_iter().find(|d| c.tag(d)).unwrap_or("normal");
         run_command(format!("difficulty {d}"));
     });
-    t.effect(&["set [the] gamerule %text% (of|in) %worlds% to %number/boolean/text%", "set [the] gamerule %text% to %number/boolean/text%", "set [the] gamerule <[a-zA-Z_]+> (of|in) %worlds% to %number/boolean/text%", "set [the] gamerule <[a-zA-Z_]+> to %number/boolean/text%"], "Changes a rule of the game.", "set gamerule \"keep_inventory\" to true", |c| {
+    t.effect(&["set [the] gamerule %text% (of|in) %worlds% to %number/boolean/text%", "set [the] gamerule %text% to %number/boolean/text%", "set [the] gamerule <.+> (of|in) %worlds% to %number/boolean/text%", "set [the] gamerule <.+> to %number/boolean/text%"], "Changes a rule of the game.", "set gamerule \"keep_inventory\" to true", |c| {
         let v = c.one([2, 1, 1, 0][c.pattern()])?.show();
         let rule = if c.pattern() < 2 { c.text(0)? } else { c.call.texts.first()?.clone() };
         // keepInventory is keep_inventory now

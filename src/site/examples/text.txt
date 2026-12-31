@@ -1098,3 +1098,147 @@ command /rainbow <text>:
 	permission: my.vip
 	trigger:
 		broadcast arg-1 in rainbow colours
+
+== expression progress bar of number of number = Progress bar
+-- Health of a boss for everyone near it.
+on damage of zombie:
+	send action bar "%progress bar of health of victim out of max health of victim% &c%health of victim% hearts" to attacker
+-- How far is it to the next level?
+command /progress:
+	trigger:
+		send "&7Next level: %progress bar of player's level progress out of 1 with 30 symbols in aqua and dark gray%"
+-- Hearts for a vote.
+command /goal:
+	trigger:
+		send "&eVotes: %progress bar of {votes} out of 50 with 10 symbols in red and gray using "❤"%"
+
+== expression centred texts = Text in the middle
+-- A big welcome.
+on join:
+	send "&8&m                                                  " to player
+	send centred "&6&lMY SERVER" to player
+	send centred "&7Welcome, %player%!" to player
+-- A headline for a list.
+command /help-me:
+	trigger:
+		send "&e&lHELP" centred
+		send "&7/spawn, /home and /shop"
+
+== expression texts in small caps = Small capitals
+-- A title that looks special.
+every 5 seconds:
+	loop all players:
+		set title of loop-player's sidebar to "&e%"hill town" in small caps%"
+-- Everyone can write like this.
+command /small <text>:
+	trigger:
+		send "&d%arg-1 in small letters%"
+
+== expression texts wrapped at number = Several lines
+-- A long story below an item.
+command /book-of-ages:
+	trigger:
+		set {_story} to "&7Long ago a wizard wrote this book, and nobody has been able to read it since then."
+		give player book named "&5Book of ages" with lore {_story} wrapped after 30 characters
+-- Breaks a message for a hologram.
+command /note <text>:
+	trigger:
+		spawn hologram "%join (arg-1 wrapped at 25 letters) with nl%" above player
+
+== expression texts shortened to number = Shorten text
+-- Long messages don't fill the chat.
+on chat:
+	if length of message > 100:
+		set message to message shortened to 100 characters
+-- A name that fits on a sign.
+on sign change:
+	set line 1 to line 1 shortened to 12 characters with "…"
+
+== expression texts padded to number = Same length
+-- Dots between names and numbers.
+command /prices:
+	trigger:
+		set {_price::bread} to 5
+		set {_price::diamond} to 100
+		loop {_price::*}:
+			send "&e%loop-index padded to 15 characters with "."% &f%loop-value%"
+-- Numbers that end at the same place.
+command /table:
+	trigger:
+		loop 1, 20 and 300:
+			send "&7%"%loop-value%" padded to 5 characters with "_" on the left%"
+
+== expression occurrences of text in texts = How often in a text
+-- Too many exclamation marks.
+on chat:
+	if occurrences of "!" in message > 3:
+		cancel event
+		send "&cWe can hear you." to player
+-- Counts words of a kind.
+command /count <text>:
+	trigger:
+		send "&7There are %occurrences of "a" in arg-1% times the letter a."
+
+== expression part of text before text = Before and after something
+-- Splits "name:amount".
+command /order <text>:
+	trigger:
+		set {_what} to part of arg-1 before ":"
+		set {_n} to part of arg-1 after ":" parsed as number
+		send "&aYou order %{_n} ? 1% of %{_what} ? arg-1%."
+-- The end of an address.
+command /ending <text>:
+	trigger:
+		send "&7It ends with %part of arg-1 after the last "."%"
+
+== expression words of texts = Words
+-- Every word with a colour of its own.
+command /colorful <text>:
+	trigger:
+		loop words of arg-1:
+			set {_out::%loop-index%} to "%colour code of random color out of red, yellow and aqua%%loop-value%"
+		send join {_out::*} with " "
+-- Short answers aren't enough.
+command /report <text>:
+	trigger:
+		if size of words of arg-1 < 3:
+			send "&cPlease tell us more."
+			stop
+		send "&c[Report] &f%arg-1%" to all ops
+
+== expression share of capital letters in text = Capital letters
+-- SHOUTING becomes whispering.
+on chat:
+	if length of message > 5:
+		if share of capital letters in message > 60:
+			set message to message in lower case
+-- For those who wonder.
+command /caps <text>:
+	trigger:
+		send "&7%rounded share of capital letters in arg-1%%% are capitals."
+
+== condition texts contain link = Contains a link
+-- No advertising.
+on chat:
+	if message contains a link:
+		if player doesn't have permission "chat.links":
+			cancel event
+			send "&cNo links in the chat, please." to player
+-- The same for signs.
+on sign change:
+	if line 1 has a web address:
+		cancel event
+
+== condition texts is upper case = Upper or lower case
+-- Answers those who shout.
+on chat:
+	if message is in upper case:
+		wait 1 tick
+		send "&7(psst, not so loud)" to player
+-- Names of warps are always small.
+command /newwarp <text>:
+	trigger:
+		if arg-1 isn't lower case:
+			send "&cOnly small letters, please."
+			stop
+		set {warps::%arg-1%} to player's location

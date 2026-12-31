@@ -4,9 +4,13 @@
 //! values of the slots by their number: `c.players(0)`, `c.text(1)`, `c.tag("not")`.
 mod entities;
 mod events;
+mod gear;
+mod handy;
 mod items;
 mod language;
 mod players;
+mod powers;
+mod shapes;
 mod text;
 mod world;
 
@@ -24,6 +28,10 @@ pub fn table() -> Table {
     items::rows(&mut t);
     world::rows(&mut t);
     text::rows(&mut t);
+    handy::rows(&mut t);
+    gear::rows(&mut t);
+    powers::rows(&mut t);
+    shapes::rows(&mut t);
     language::last(&mut t);
     t.finish()
 }

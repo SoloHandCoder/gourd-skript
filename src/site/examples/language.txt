@@ -2393,3 +2393,584 @@ command /scripts:
 on join:
 	if player is op:
 		send "&7%size of all scripts% scripts are on." to player
+
+== effect insert objects at start of objects = Insert into a list
+-- The newest message comes first, only 5 stay.
+command /news-add <text>:
+	permission: my.admin
+	trigger:
+		insert arg-1 at the start of {news::*}
+		delete {news::6}
+-- Somebody goes in front of the queue.
+command /vip:
+	trigger:
+		insert player at position 2 of {queue::*}
+		send "&6You are the next but one."
+
+== effect swap objects with objects = Swap
+-- Two players change places.
+command /swap <player>:
+	trigger:
+		set {_here} to player's location
+		set {_there} to location of arg-1
+		swap {_here} with {_there}
+		teleport player to {_here}
+		teleport arg-1 to {_there}
+-- Sides change at half-time.
+command /halftime:
+	permission: my.admin
+	trigger:
+		swap the values of {red::*} and {blue::*}
+		broadcast "&eChange sides!"
+-- Moves a button in a menu.
+on inventory click on arrow:
+	if event-inventory is {-menu}:
+		swap slot 0 of {-menu} with slot 8 of {-menu}
+
+== expression page number of objects = Pages
+-- A help command with pages.
+command /rules [<number=1>]:
+	trigger:
+		send "&6Rules, page %arg-1%"
+		loop page arg-1 of {rules::*} with 5 lines per page:
+			send "&7- %loop-value%"
+-- A menu that shows only some warps.
+command /warp-menu [<number=1>]:
+	trigger:
+		set {_menu} to chest inventory named "&8Warps" with 1 row
+		loop page arg-1 of {warp names::*} with 9 per page:
+			add compass named "&a%loop-value%" to {_menu}
+		open {_menu} to player
+
+== expression page count of objects = Number of pages
+-- Page 1 of how many?
+command /who [<number=1>]:
+	trigger:
+		set {_all::*} to all players
+		send "&ePage %arg-1% of %page count of {_all::*} with 20 per page%"
+		send "&f%page arg-1 of {_all::*} with 20 per page%"
+-- A page that doesn't exist.
+command /book-page <number>:
+	trigger:
+		if arg-1 > page count of {story::*} with 8 lines per page:
+			send "&cThe book has only %page count of {story::*} with 8 lines per page% pages."
+			stop
+		send page arg-1 of {story::*} with 8 lines per page
+
+== expression index of highest value of objects = Who is the best
+-- Who won?
+command /winner:
+	trigger:
+		send "&a%index of the highest value of {points::*}% has won!"
+-- The record of the race.
+command /fastest:
+	trigger:
+		set {_best} to index of the lowest value of {times::*}
+		send "&bThe record belongs to %{_best}%: %{times::%{_best}%}%"
+
+== expression indices of highest number values of objects = Leaderboard
+-- The best ten.
+command /top:
+	trigger:
+		send "&6&lMost kills"
+		loop indices of the highest 10 values of {kills::*}:
+			send "&e%loop-index%. &f%loop-value% &7- %{kills::%loop-value%}%"
+-- A leaderboard at the side of the screen.
+every 10 seconds:
+	loop all players:
+		set {_p} to loop-player
+		set title of {_p}'s sidebar to "&6Richest"
+		loop indices of the highest 5 values of {money::*}:
+			set line loop-index parsed as number of {_p}'s sidebar to "&f%loop-value-2% &e%{money::%loop-value-2%}%"
+
+== expression highest number values of objects = Highest and lowest values
+-- The three best results together.
+command /podium:
+	trigger:
+		set {_best::*} to the highest 3 values of {scores::*}
+		send "&6%{_best::*}%"
+-- Worst first.
+command /worst:
+	trigger:
+		loop the lowest 5 values of {ratings::*}:
+			send "&c%loop-value% stars"
+
+== expression every number st value of objects = Every second value
+-- Two teams of the same size.
+command /teams:
+	permission: my.admin
+	trigger:
+		set {_all::*} to shuffled all players
+		set {red::*} to every 2nd value of {_all::*}
+		set {blue::*} to {_all::*} except {red::*}
+		broadcast "&cRed: %{red::*}%"
+-- A prize for each 10th in a list.
+command /tenth:
+	trigger:
+		loop every 10th element of {visitors::*}:
+			send "&6%loop-value% wins an apple!"
+
+== expression common values of objects and objects = In both lists
+-- Friends that two players share.
+command /common <player>:
+	trigger:
+		set {_both::*} to common values of {friends::%player%::*} and {friends::%arg-1%::*}
+		send "&aYou both know %{_both::*} ? "nobody"%."
+-- Members of the team who are online.
+command /team-online:
+	trigger:
+		set {_on::*} to all players
+		send "&7Here: %the common values of {team::*} and {_on::*}%"
+
+== expression most common value of objects = What comes most often
+-- The end of a vote.
+command /endvote:
+	permission: my.admin
+	trigger:
+		broadcast "&a%most common value of {votes::*}% &7has won the vote!"
+		delete {votes::*}
+-- What do the players hold?
+command /trend:
+	trigger:
+		loop all players:
+			add "%type of loop-player's tool%" to {_tools::*}
+		send "&7In fashion today: %most common element in {_tools::*}%"
+
+== expression number of times object is in objects = How often in a list
+-- Counts votes.
+command /votes:
+	trigger:
+		send "&aYes: %number of times "yes" is in {votes::*}%"
+		send "&cNo: %number of times "no" is in {votes::*}%"
+-- How many sixes?
+command /dice:
+	trigger:
+		set {_d::*} to 5 random integers between 1 and 6
+		send "&7%{_d::*}%"
+		if number of times 6 appears in {_d::*} >= 2:
+			send "&6Two sixes or more, you win!"
+
+== expression objects shifted by number = Turn a list around
+-- Whose turn is it?
+command /next:
+	trigger:
+		set {turns::*} to {turns::*} shifted by -1
+		broadcast "&eIt's the turn of %first element of {turns::*}%."
+-- Letters that run around in a title.
+every 10 ticks:
+	set {-letters::*} to {-letters::*} shifted by 1
+	send action bar join {-letters::*} with "" to all players
+-- A list that isn't there yet.
+on load:
+	set {-letters::*} to split "HELLO   " at ""
+	set {-letters::*} to {-letters::*} shifted by 0
+
+== expression random value of objects weighted by numbers = Chance with weights
+-- A crate with common and rare prizes.
+command /crate:
+	trigger:
+		give player random value of diamond, iron ingot and coal weighted by 1, 10 and 50
+-- Weights in a list.
+command /spin:
+	trigger:
+		set {_prize::*} to "nothing", "10 coins" and "the jackpot"
+		set {_weight::*} to 80, 19 and 1
+		send "&eYou get %random element of {_prize::*} weighted by {_weight::*}%!"
+
+== condition numbers is even = Even or odd
+-- A prize for even levels.
+on level up:
+	if new level is even:
+		give player an emerald
+-- Two teams by the order in which players join.
+on join:
+	add 1 to {-joined}
+	if {-joined} is odd:
+		add player to {red::*}
+	else:
+		add player to {blue::*}
+
+== condition numbers is whole = Whole number
+-- Nobody buys half an apple.
+command /apples <number>:
+	trigger:
+		if arg-1 is not a whole number:
+			send "&cOnly whole apples!"
+			stop
+		give player arg-1 of apple
+-- Says something every full hour of play.
+command /hours <number>:
+	trigger:
+		set {_h} to arg-1 / 60
+		if {_h} is whole:
+			send "&a%{_h}% full hours"
+		else:
+			send "&7about %rounded {_h}% hours"
+
+== condition number in number chance = 1 in 100
+-- A rare find.
+on break of stone:
+	a 1 in 200 chance:
+		drop diamond at event-block
+		send "&bWhat's that?" to player
+-- Lucky players pay nothing.
+command /pay-toll:
+	trigger:
+		if 1 out of 4 chance:
+			send "&aToday it's free."
+		else:
+			remove 5 from player's balance
+
+== expression numbers from number to number in steps of number = Numbers in steps
+-- A countdown in tens.
+command /launch:
+	trigger:
+		loop numbers from 50 to 10 in steps of 10:
+			broadcast "&e%loop-value% seconds"
+			wait 10 seconds
+		broadcast "&cLift-off!"
+-- Lamps along a street.
+command /lamps:
+	trigger:
+		loop numbers from 0 to 40 in steps of 8:
+			set block loop-value north of player to sea lantern
+
+== expression numbers as roman = Roman numerals
+-- Levels as on enchanted items.
+command /rank:
+	trigger:
+		send "&6Knight %player's level as roman numeral%"
+-- The number of a king.
+on first join:
+	add 1 to {kings}
+	set display name of player to "%player% %{kings} in roman numerals%"
+
+== expression numbers as ordinal = 1st, 2nd, 3rd
+-- Who is how fast?
+on right click on gold block:
+	add 1 to {-finished}
+	broadcast "&e%player% is the %{-finished} as ordinal%!"
+-- A visitor with a number.
+on first join:
+	add 1 to {visitors}
+	broadcast "&dWelcome our %{visitors} as an ordinal number% player, %player%!"
+
+== expression numbers in short = Short numbers and times
+-- Money on the sidebar.
+every 1 second:
+	loop all players:
+		set line 1 of loop-player's sidebar to "&6%balance of loop-player in short form% coins"
+-- A short time for the chat.
+command /played:
+	trigger:
+		send "&7You are here for %time since last login of player in short%."
+
+== expression numbers with number digits = Zeros in front
+-- Tickets with four digits.
+command /lottery:
+	trigger:
+		send "&eYour ticket: %random integer between 0 and 9999 with 4 digits%"
+-- A clock made by hand.
+command /clock:
+	trigger:
+		send "&7It's %hour of now with 2 digits%:%minute of now with 2 digits%"
+
+== effect start cooldown text of timespan for players = Start a cooldown
+-- A kit every ten minutes, also after a restart.
+command /kit:
+	trigger:
+		if player is on cooldown "kit":
+			send "&cAgain in %cooldown "kit" of player%."
+			stop
+		start cooldown "kit" of 10 minutes for player
+		give player iron sword and 5 bread
+-- A wand that needs a pause.
+on right click with blaze rod:
+	if player isn't on cooldown "wand":
+		put player on cooldown "wand" for 3 seconds
+		make player shoot a small fireball
+
+== effect end cooldown text of players = End a cooldown
+-- Admins don't let you wait.
+command /nowait <player>:
+	permission: my.admin
+	trigger:
+		end the cooldown "kit" of arg-1
+		send "&aYou can use /kit again." to arg-1
+-- A kill makes the wand ready again.
+on kill of player:
+	end cooldown "wand" for player
+
+== condition players is on cooldown text = Has to wait
+-- Dash in the air, not too often.
+on right click with feather:
+	if player is not on cooldown "dash":
+		push player forwards with speed 1.5
+		start a cooldown "dash" of 5 seconds for player
+	else:
+		send action bar "&cNot yet" to player
+-- No way out of a fight.
+on command:
+	if player has a cooldown "fight":
+		cancel event
+		send "&cNot in a fight!" to player
+
+== expression cooldown text of players = How long to wait
+-- Shows the rest of the time as a clock.
+command /when:
+	trigger:
+		send "&7Kit: %cooldown "kit" of player as clock%"
+-- Less waiting for voters.
+command /thanks <player>:
+	permission: my.admin
+	trigger:
+		remove 5 minutes from cooldown "kit" of arg-1
+-- A punishment.
+on death of player:
+	set the remaining cooldown "arena" of victim to 1 minute
+
+== expression year of dates = Parts of a date
+-- A greeting that fits.
+on join:
+	if hour of now is less than 12:
+		send "&eGood morning, %player%!" to player
+	else:
+		send "&eHello, %player%!" to player
+-- A door in the calendar for each day.
+command /calendar:
+	trigger:
+		if month of now is not 12:
+			send "&cOnly in December."
+			stop
+		send "&aToday you open door %day of now%."
+-- How old is my account here?
+command /since:
+	trigger:
+		send "&7You are here since %year of first login of player%."
+
+== expression month name of dates = Names of days and months
+-- Today is ...
+command /today:
+	trigger:
+		send "&7Today is %weekday name of now%, a day in %month name of now%."
+-- Something special every Friday.
+on join:
+	if day name of now is "Friday":
+		send "&6Double experience today!" to player
+
+== expression start of day = Start of a day or week
+-- A reward once a day, from midnight on.
+command /daily-gift:
+	trigger:
+		if {gift::%player%} >= start of the day:
+			send "&cYou had it today already."
+			stop
+		set {gift::%player%} to now
+		give player a diamond
+-- How long until the week is over?
+command /weekend:
+	trigger:
+		set {_end} to 7 days after start of the week
+		send "&7The week ends in %time until {_end} in short form%."
+-- Everything since the beginning of the month.
+command /new-players:
+	trigger:
+		loop all offline players:
+			if first login of loop-value >= start of the month:
+				add 1 to {_n}
+		send "&a%{_n} ? 0% new players this month"
+
+== expression timespans as clock = Time as a clock
+-- A timer above the hotbar.
+every 1 second:
+	loop all players:
+		if {-start::%loop-player%} is set:
+			send action bar "&e%time since {-start::%loop-player%} as clock%" to loop-player
+-- The result with hundredths.
+command /finish:
+	trigger:
+		if {-start::%player%} is set:
+			send "&aYour time: %time since {-start::%player%} as stopwatch%"
+			delete {-start::%player%}
+
+== condition dates is today = Today, yesterday, tomorrow
+-- A streak: one day after the other.
+command /streak:
+	trigger:
+		if {streak day::%player%} is today:
+			send "&7You were here today already."
+			stop
+		if {streak day::%player%} is yesterday:
+			add 1 to {streak::%player%}
+		else:
+			set {streak::%player%} to 1
+		set {streak day::%player%} to now
+		send "&6Day %{streak::%player%}% in a row!"
+-- A reminder one day before.
+on join:
+	if {event} is tomorrow:
+		send "&dTomorrow is the big event!" to player
+
+== condition dates is on weekend = Weekend
+-- More coins on Saturday and Sunday.
+on kill of zombie:
+	if now is on the weekend:
+		add 10 to player's balance
+	else:
+		add 5 to player's balance
+-- When do players come for the first time?
+command /weekender:
+	trigger:
+		if first login of player is at the weekend:
+			send "&aYou came on a weekend."
+
+== condition date is on the same day as date = The same day
+-- Everybody who came on my first day.
+command /twins:
+	trigger:
+		loop all offline players:
+			if first login of loop-value is on the same day as first login of player:
+				send "&d%loop-value%"
+-- A party on the day of the opening.
+on join:
+	if now is on the same day as {opening}:
+		launch a red firework at player
+
+== function sign = sign()
+-- Up or down?
+command /compare <number> <number>:
+	trigger:
+		if sign(arg-2 - arg-1) is 1:
+			send "&aIt goes up."
+		else:
+			send "&cIt doesn't go up."
+-- The same speed in both directions.
+command /sidestep <number>:
+	trigger:
+		push player right with speed sign(arg-1)
+
+== function cbrt = cbrt()
+-- How long is one side of a cube?
+command /cube <number>:
+	trigger:
+		send "&7A cube of %arg-1% blocks is %rounded up cbrt(arg-1)% blocks high."
+-- The bigger the bomb, the bigger the hole.
+command /boom <number>:
+	permission: my.admin
+	trigger:
+		create a safe explosion with force cbrt(arg-1) at player
+
+== function hypot = hypot()
+-- The distance without the height.
+command /flat-distance:
+	trigger:
+		set {_x} to x-coordinate of player - x-coordinate of spawn
+		set {_z} to z-coordinate of player - z-coordinate of spawn
+		send "&7%rounded hypot({_x}, {_z})% blocks to the spawn"
+-- The long side of a roof.
+command /roof <number> <number>:
+	trigger:
+		send "&7You need %rounded up hypot(arg-1, arg-2)% blocks."
+
+== function lerp = lerp()
+-- A boss bar that fills slowly.
+command /fill:
+	trigger:
+		create a green boss bar titled "&aLoading" for player
+		set {_bar} to last created boss bar
+		loop 20 times:
+			set progress of {_bar} to lerp(0, 100, loop-number / 20)
+			wait 2 ticks
+		delete boss bar {_bar}
+-- Prices between two others.
+command /price <number>:
+	trigger:
+		send "&7It costs %lerp(10, 50, arg-1 / 100)% coins."
+
+== function maprange = mapRange()
+-- Health as percent.
+command /health:
+	trigger:
+		set {_max} to max health of player
+		send "&c%mapRange(player's health, 0, {_max}, 0, 100)%%%"
+-- The deeper, the darker the sound.
+every 5 seconds:
+	loop all players:
+		set {_pitch} to mapRange(y-coordinate of loop-player, -64, 320, 0.5, 2)
+		play sound "block.note_block.bass" with pitch {_pitch} to loop-player
+
+== function roundto = roundTo()
+-- Prices that end with 0 or 5.
+command /estimate <number>:
+	trigger:
+		send "&7About %roundTo(arg-1, 5)% coins"
+-- Looks exactly along the blocks.
+command /straight:
+	trigger:
+		teleport player to player's location with yaw roundTo(player's yaw, 90) and pitch 0
+
+== function percent = percent()
+-- How many players are in the Nether?
+command /nether:
+	trigger:
+		set {_n} to size of all players in world "world_nether"
+		send "&c%rounded percent({_n}, online player count)%%% are in the Nether."
+-- Wins of all games.
+command /winrate:
+	trigger:
+		send "&7You win %percent({wins::%player%}, {games::%player%}) ? 0%%% of your games."
+
+== function gcd = gcd()
+-- A fraction as short as possible.
+command /fraction <number> <number>:
+	trigger:
+		set {_d} to gcd(arg-1, arg-2)
+		send "&7%arg-1 / {_d}% / %arg-2 / {_d}%"
+-- Tiles that fit exactly.
+command /tiles <number> <number>:
+	trigger:
+		send "&7The biggest square tiles have %gcd(arg-1, arg-2)% blocks."
+
+== function tobase = toBase()
+-- Numbers as a computer sees them.
+command /binary <number>:
+	trigger:
+		send "&a%toBase(arg-1, 2)%"
+-- A short code for every player.
+on first join:
+	add 1 to {codes}
+	set {code::%player%} to toBase({codes} + 10000, 36) in upper case
+
+== function frombase = fromBase()
+-- Reads hexadecimal numbers.
+command /hex <text>:
+	trigger:
+		send "&7That's %fromBase(arg-1, 16) ? "no number"%."
+-- What does a code mean?
+command /decode <text>:
+	trigger:
+		send "&7Player number %fromBase(arg-1, 36) - 10000%"
+
+== function hsv = hsv()
+-- A name in the colour of its place.
+command /my-color <number>:
+	trigger:
+		set {_c} to hsv(arg-1)
+		send "%colour code of {_c}%This is your colour."
+-- A ring in all colours.
+command /ring:
+	trigger:
+		loop numbers from 0 to 330 in steps of 30:
+			set {_c} to hsv(loop-value, 80, 100)
+			draw a circle of {_c} dust around player with radius loop-value / 60 + 1
+
+== function mixcolors = mixColors()
+-- From green to red, the less health there is.
+command /mood:
+	trigger:
+		set {_c} to mixColors(red, green, player's health / 10)
+		send "%colour code of {_c}%||||||||||"
+-- Mixes two dyes.
+command /mix <color> <color>:
+	trigger:
+		give player leather boots dyed mixColors(arg-1, arg-2)

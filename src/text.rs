@@ -165,7 +165,7 @@ fn start_of(colors: &[u32]) -> String {
     format!("{GRADIENT}{}{MIDDLE}", all.join(":"))
 }
 /// A colour at a place between 0 and 1.
-fn mix(colors: &[u32], at: f64) -> u32 {
+pub fn mix(colors: &[u32], at: f64) -> u32 {
     let at = at * (colors.len() - 1) as f64;
     let i = (at as usize).min(colors.len().saturating_sub(2));
     let (a, b) = (colors[i], *colors.get(i + 1).unwrap_or(&colors[i]));
@@ -175,7 +175,7 @@ fn mix(colors: &[u32], at: f64) -> u32 {
     })
 }
 /// Something in text: a code like `§a`, the start of a clickable part, or a letter.
-fn piece(s: &str) -> (&str, bool) {
+pub fn piece(s: &str) -> (&str, bool) {
     let mut chars = s.chars();
     let first = chars.next().unwrap_or_default();
     let len = match first {

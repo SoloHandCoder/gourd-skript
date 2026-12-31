@@ -180,6 +180,7 @@ pub fn rows(t: &mut Table) {
             l.into_iter().map(|x| x.0).collect::<Vec<Rc<str>>>()
         },
     );
+    super::handy::leaders(t);
     t.expression(&["[(the|all [[of] the])] (indexes|indices) of %objects%", "%objects%'[s] (indexes|indices)"], TEXT, Many::Many, "The indices of a list.", "loop indices of {homes::%player%::*}:\n    send loop-value", |c| {
         let e = c.expr(0);
         e.map(|e| c.run.indices(&e)).unwrap_or_default()

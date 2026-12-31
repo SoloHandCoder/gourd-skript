@@ -914,3 +914,288 @@ command /safe:
 		loop all tnt within player's inventory:
 			set loop-value to air
 		send "&aNo more TNT."
+
+== expression items with effect potion effect type = Potions of your own
+-- A drink for miners with two effects.
+command /minerdrink:
+	trigger:
+		give player potion with effect haste 2 for 5 minutes with effect night vision for 5 minutes
+-- A bomb for witches.
+on kill of witch:
+	give player splash potion with potion effect poison level 3 lasting 10 seconds
+-- Arrows that make slow.
+command /iceArrows:
+	trigger:
+		give player 16 tipped arrows with effect slowness 4 for 5 seconds
+
+== expression items dyed color = Coloured leather
+-- A uniform for each team.
+command /team <text>:
+	trigger:
+		set {_color} to blue if arg-1 is "blue" else red
+		equip player with leather chestplate dyed {_color}
+		equip player with leather leggings dyed {_color}
+-- A hat in any colour.
+command /hat <color>:
+	trigger:
+		give player arg-1 dyed leather helmet
+
+== expression dye color of items = Colour of leather
+-- Boots that change their colour with each step.
+every 5 ticks:
+	loop all players:
+		if loop-player is wearing leather boots:
+			set dye color of loop-player's boots to hsv(random integer between 0 and 359)
+-- Which colour is it?
+command /mycolor:
+	trigger:
+		if dye color of player's chestplate is set:
+			send "&7Your colour: %dye color of player's chestplate%"
+		else:
+			send "&7Nobody dyed it."
+
+== expression items with model data number = Looks of a resource pack
+-- A key that looks like one.
+command /key:
+	permission: my.admin
+	trigger:
+		give player tripwire hook named "&eKey" with custom model data 1001
+-- Three kinds of the same item.
+command /gems:
+	trigger:
+		loop 3 times:
+			give player emerald named "&aGem %loop-number%" with model data loop-number
+
+== expression model data of items = Number for resource packs
+-- Asks for the number, because names can be changed at an anvil.
+on right click:
+	if custom model data of player's tool is 1001:
+		send "&eYou hold the key." to player
+-- The next look with each click.
+on right click with paper:
+	if player is sneaking:
+		add 1 to model data of player's tool
+		send action bar "&7Look %model data of player's tool%" to player
+
+== expression items that look like item = Looks like another item
+-- A stick in disguise.
+command /fake:
+	trigger:
+		give player stick named "&bExcalibur" that looks like diamond sword
+-- A paper that looks like a model of a resource pack.
+command /ticket:
+	trigger:
+		give player paper named "&6Ticket" with item model "mypack:ticket"
+
+== expression items with max stack size number = Stacks of another size
+-- Pearls in stacks of 64.
+command /pearls:
+	trigger:
+		give player 64 ender pearls with max stack size 64
+-- A token of which only one fits into a slot.
+command /token:
+	trigger:
+		give player gold nugget named "&6Token" with max stack size 1
+
+== expression items without tooltip = No tooltip
+-- A quiet background for a menu.
+command /quiet:
+	trigger:
+		set {_menu} to chest inventory named "&8Menu" with 3 rows
+		fill {_menu} with gray stained glass pane without tooltip
+		set slot 13 of {_menu} to compass named "&aSpawn"
+		open {_menu} to player
+-- A sword in a shop, without its numbers.
+command /show-sword:
+	trigger:
+		create a menu named "&8Sword" with 1 row for player:
+			set slot 4 of event-inventory to diamond sword of sharpness 5 named "&bFor 500 coins" without details
+
+== expression items with number attack damage = Attributes of items
+-- A very strong but slow axe.
+command /headsman:
+	permission: my.admin
+	trigger:
+		give player iron axe named "&4Headsman" with 30 attack damage with 0.5 attack speed
+-- A helmet that gives 5 more hearts.
+command /crown:
+	permission: my.admin
+	trigger:
+		give player golden helmet named "&6Crown" with 10 health with 5 armor
+-- A stick to hit from far away.
+command /long-stick:
+	trigger:
+		give player stick named "&eLong stick" with 3 reach
+
+== expression items marked as text = Mark an item
+-- A wand that no anvil can copy.
+command /wand:
+	permission: my.admin
+	trigger:
+		give player blaze rod named "&6Fire wand" marked as "fire wand"
+-- A voucher for money.
+command /voucher <number>:
+	permission: my.admin
+	trigger:
+		give player paper named "&a%arg-1% coins" marked as "voucher %arg-1%"
+
+== expression mark of items = The hidden mark
+-- Pays out vouchers.
+on right click with paper:
+	set {_mark} to mark of player's tool
+	if {_mark} starts with "voucher ":
+		set {_coins} to part of {_mark} after "voucher " parsed as number
+		add {_coins} to player's balance
+		remove 1 from item amount of player's tool
+		send "&aYou got %{_coins}% coins." to player
+-- Binds an item to somebody.
+command /bind:
+	trigger:
+		set mark of player's tool to "owner %player%"
+		send "&aIt's yours now."
+
+== condition items is marked as texts = Has a mark
+-- A wand of fire.
+on right click:
+	if player's tool is marked as "fire wand":
+		make player shoot a small fireball with speed 2
+-- Nobody loses these items.
+on drop:
+	if event-item is marked as "soulbound" or "quest item":
+		cancel event
+		send "&cYou can't throw that away." to player
+
+== condition items is edible = Can be eaten
+-- No food in the arena.
+on right click:
+	if player's tool is edible:
+		if {in arena::%player%} is true:
+			cancel event
+			send action bar "&cNo snacks in here" to player
+-- Counts what's left to eat.
+command /food:
+	trigger:
+		set {_n} to 0
+		loop items in player's inventory:
+			if loop-value is food:
+				add item amount of loop-value to {_n}
+		send "&7You have %{_n}% things to eat."
+
+== effect fill empty slots of inventories with item = Fill a menu
+-- A frame and a button in the middle.
+command /frame:
+	trigger:
+		set {_menu} to chest inventory named "&8Frame" with 5 rows
+		fill the border of {_menu} with black stained glass pane named " "
+		set slot 22 of {_menu} to nether star named "&eHello"
+		open {_menu} to player
+-- Something in all places that are left.
+command /rules-menu:
+	trigger:
+		create a menu named "&8Rules" with 1 row for player:
+			set slot 3 of event-inventory to book named "&aBe nice"
+			set slot 5 of event-inventory to book named "&aNo stealing"
+			fill the empty slots of event-inventory with gray stained glass pane named " "
+
+== expression border slots of inventory = Border and empty slots
+-- A border in the colours of a rainbow.
+command /rainbow-menu:
+	trigger:
+		set {_menu} to chest inventory named "&8Rainbow" with 6 rows
+		set {_panes::*} to red stained glass pane, orange stained glass pane, yellow stained glass pane and lime stained glass pane
+		loop border slots of {_menu}:
+			set loop-value to random element of {_panes::*}
+		open {_menu} to player
+-- How much room is left?
+command /room:
+	trigger:
+		send "&7%size of empty slots in player's inventory% slots are free."
+
+== expression slots of row number of inventory = A row or column
+-- Green to accept, red to refuse.
+command /sure:
+	trigger:
+		set {_menu} to chest inventory named "&8Are you sure?" with 3 rows
+		set slots of column 2 of {_menu} to lime wool named "&aYes"
+		set slots of column 8 of {_menu} to red wool named "&cNo"
+		open {_menu} to player
+-- A line under the title.
+command /line-menu:
+	trigger:
+		create a menu named "&8News" with 4 rows for player:
+			set slots of row 2 of event-inventory to light blue stained glass pane named " "
+
+== effect tidy inventories = Sort an inventory
+-- A command for tidy people.
+command /sort:
+	trigger:
+		tidy up player's inventory
+		send "&aAll sorted."
+-- Sorts a chest when it is closed.
+on inventory close:
+	if event-inventory is set:
+		tidy event-inventory
+
+== effect move items from inventory to inventory = Move all items
+-- Everything goes into the ender chest.
+command /stash:
+	trigger:
+		move all items from player's inventory to player's ender chest
+		send "&aSafe in your ender chest."
+-- Empties a chest with a click.
+on right click on chest:
+	if player is sneaking:
+		cancel event
+		transfer the items from inventory of event-block to player
+
+== effect replace items in inventory with item = Replace items
+-- Smelts all ore that somebody carries.
+command /smelt:
+	permission: my.smelt
+	trigger:
+		replace all raw iron in player's inventory with iron ingot
+		replace all raw gold in player's inventory with gold ingot
+		send "&6Hot!"
+-- Another look for a menu that is open.
+on inventory click on red wool:
+	if event-inventory is {-menu}:
+		replace red wool in event-inventory with lime wool
+
+== condition inventories is full = Is full
+-- A warning for miners.
+on break:
+	if player's inventory is full:
+		send action bar "&cYour inventory is full!" to player
+-- A bin that empties itself.
+on inventory close:
+	if event-inventory is full:
+		clear event-inventory
+		send "&7The bin was emptied." to player
+
+== effect save inventory of player as objects = Save an inventory
+-- Things of the game for the arena, own things later.
+command /play:
+	trigger:
+		save player's inventory in {inventories::%player%::*}
+		clear player's inventory
+		give player iron sword and 10 cooked beef
+		send "&aHave fun! Come back with /stop-playing"
+-- A copy before every death.
+on death of player:
+	save inventory of victim as {before death::%victim%::*}
+
+== effect restore inventory of player from objects = Bring an inventory back
+-- Gives back what was saved.
+command /stop-playing:
+	trigger:
+		if {inventories::%player%::*} is not set:
+			send "&cNothing is saved."
+			stop
+		restore player's inventory from {inventories::%player%::*}
+		delete {inventories::%player%::*}
+-- Undoes a death.
+command /undeath <player>:
+	permission: my.admin
+	trigger:
+		restore inventory of arg-1 from {before death::%arg-1%::*}
+		send "&aThey have their things again."

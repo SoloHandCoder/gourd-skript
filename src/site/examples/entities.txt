@@ -1151,3 +1151,156 @@ on damage:
 	if owner of victim is set:
 		if attacker isn't owner of victim:
 			cancel event
+
+== effect set scale of entities to number = Change attributes
+-- A potion that makes small.
+on consume of beetroot soup:
+	set scale of player to 0.4
+	wait 30 seconds
+	reset scale of player
+-- A huge and strong boss.
+command /giant:
+	permission: my.admin
+	trigger:
+		spawn a zombie at player:
+			set display name of event-entity to "&4&lGiant"
+			set scale of event-entity to 4
+			set attack damage of event-entity to 12
+			set knockback resistance of event-entity to 1
+-- Boots with which one can jump high.
+on sneak toggle:
+	if player is wearing golden boots:
+		set player's jump strength to 1
+	else:
+		reset player's jump strength
+
+== effect reset scale of entities = Reset attributes
+-- Everybody is normal after joining.
+on join:
+	reset scale of player
+	reset movement speed of player
+-- A way out of all magic.
+command /normal:
+	trigger:
+		reset player's body size
+		reset player's step height
+		reset player's gravity strength
+		send "&aYou are yourself again."
+
+== effect make entities invulnerable = Invulnerable
+-- God mode, on and off.
+command /god:
+	permission: my.god
+	trigger:
+		if player is vulnerable:
+			make player invulnerable
+			send "&6Nothing can hurt you now."
+		else:
+			make player vulnerable
+			send "&7You can be hurt again."
+-- Safe for 10 seconds after a respawn.
+on respawn:
+	enable god mode for player
+	wait 10 seconds
+	disable god mode for player
+-- A shopkeeper that nobody can hurt.
+command /shopkeeper:
+	permission: my.admin
+	trigger:
+		spawn a villager at player
+		make last spawned entity invulnerable
+		disable ai of last spawned entity
+
+== condition entities is invulnerable = Is invulnerable
+-- No fights for those who can't be hurt.
+on damage of player by player:
+	if attacker is invulnerable:
+		cancel event
+		send "&cTurn off god mode first." to attacker
+-- Who has god mode?
+command /gods:
+	trigger:
+		loop all players:
+			if loop-player has god mode:
+				send "&6%loop-player%"
+
+== effect enable ai of entities = Mobs that stand still
+-- A statue of a horse.
+command /statue:
+	permission: my.admin
+	trigger:
+		spawn a horse at player
+		disable ai of last spawned entity
+		make last spawned entity invulnerable
+-- Freezes all mobs around for some seconds.
+on right click with blue ice:
+	set {_mobs::*} to all monsters in radius 10 of player
+	disable ai of {_mobs::*}
+	wait 5 seconds
+	enable ai of {_mobs::*}
+
+== effect add nbt text to entities = Data of mobs
+-- A charged creeper.
+command /charged:
+	permission: my.admin
+	trigger:
+		spawn a creeper at player
+		add nbt "{powered:1b}" to last spawned entity
+-- A big slime.
+command /slime <number>:
+	permission: my.admin
+	trigger:
+		spawn a slime at player
+		merge nbt data "{Size:%arg-1%}" into last spawned entity
+-- A pet that never disappears.
+on tame:
+	add nbt "{PersistenceRequired:1b}" to event-entity
+
+== effect dye entities color = Dye sheep and collars
+-- A sheep in a colour you choose.
+command /sheep <color>:
+	trigger:
+		spawn a sheep at player
+		dye last spawned entity arg-1
+-- A flock of all colours.
+on right click on a sheep:
+	dye event-entity random element out of red, orange, yellow, green, blue and purple
+
+== effect make entities swing arm = Swing an arm
+-- Waves to somebody.
+command /wave <player>:
+	trigger:
+		loop 3 times:
+			make player swing arm
+			wait 5 ticks
+		send "&e%player% waves to you!" to arg-1
+-- The guard greets with the left hand.
+on right click on a villager:
+	make event-entity swing its off hand
+
+== effect fully heal players = Heal and feed
+-- All in one.
+command /restore:
+	permission: my.heal
+	trigger:
+		restore player
+		send "&aLike new."
+-- A fountain that helps everybody near it.
+every 5 seconds:
+	if {fountain} is set:
+		fully heal all players in radius 3 of {fountain}
+
+== effect randomly teleport entities within number blocks of location = Teleport by chance
+-- The well-known /rtp.
+command /rtp:
+	trigger:
+		if player is on cooldown "rtp":
+			send "&cWait %cooldown "rtp" of player%."
+			stop
+		start cooldown "rtp" of 5 minutes for player
+		randomly teleport player within 2000 blocks around spawn
+		send "&aGood luck out here!"
+-- New players don't all start at the same place.
+on first join:
+	wait 1 tick
+	randomly teleport player within 200 blocks of spawn

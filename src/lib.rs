@@ -64,6 +64,9 @@ fn main(server: &mut Setup) {
         run::guarded(run::next_tick);
         events::tick();
         end_of_tick();
+        if run::tick() % 20 == 0 {
+            server::watch_idle();
+        }
         if run::tick() % 200 == 0 {
             server::end_bans();
         }

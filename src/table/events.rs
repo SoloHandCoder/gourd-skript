@@ -103,6 +103,33 @@ pub fn rows(t: &mut Table) {
     });
     t.event(&["[player] world chang(e|ing)", "[player] chang(e|ing) world[s]"], Source::WorldChange, "player:player, past world|old world:world, new world:world", "Someone came into another world.", "on world change:\n    send \"You are in %player's world% now\"");
 
+    t.event(
+        &["[player] (enter[ing]|out:(leav(e|ing)|exit[ing])) [the] (area|region) (between|from) %location% (and|to) %location%", "[player] (enter[ing]|out:(leav(e|ing)|exit[ing])) [the] (area|region) within %number% (block|meter|metre)[s] (of|around) %location%"],
+        Source::Move,
+        "player:player, past location|old location:location, new location:location",
+        "Someone walks into a box with two corners, or near a place, or out of it. If the event is cancelled they stay where they were. Teleporting doesn't count.",
+        "on entering the area between {arena::1} and {arena::2}:\n    send title \"&cArena\" to player",
+    )
+    .cancellable()
+    .filter(|c| {
+        let mut inside = |name: &str| {
+            let l = c.ev(name)?.location()?;
+            if c.pattern() == 0 {
+                let (a, b) = (c.location(0)?, c.location(1)?);
+                return Some(l.world == a.world && a.world == b.world && l.pos.block().is_between(a.pos.block(), b.pos.block()));
+            }
+            let (r, at) = (c.num(0)?, c.location(1)?);
+            Some(l.world == at.world && l.pos.distance(at.pos) <= r)
+        };
+        // the place may not be set yet
+        let (Some(old), Some(new)) = (inside("past location"), inside("new location")) else { return false };
+        old != new && new != c.tag("out")
+    });
+    t.event(&["[player] (enter[ing] [a] [new]|chang(e|ing)) chunk[s]"], Source::Move, "player:player, past location|old location:location, new location:location", "Someone walks into another chunk, 16 by 16 blocks.", "on entering a new chunk:\n    send action bar \"%chunk id of player%\" to player").cancellable().filter(|c| {
+        let chunk = |name| c.ev(name)?.location().map(|l| (l.pos.block().x >> 4, l.pos.block().z >> 4));
+        chunk("past location") != chunk("new location")
+    });
+
     t.group("Clicks, blocks and items");
     t.event(
         &[
@@ -185,6 +212,15 @@ pub fn rows(t: &mut Table) {
         "on death of player:\n    if attacker is a player:\n        add 1 to {kills::%attacker%}",
     )
     .filter(|c| c.fits(0, "victim"));
+    t.event(
+        &["[player] kill[ing] [[of] %-entitytypes%]"],
+        Source::Death,
+        "player|killer|attacker:player, victim|entity:entity, death message:text=, damage cause|cause:damage cause, drops:items=",
+        "A player killed a mob or another player.",
+        "on kill of zombie:\n    add 5 to player's balance",
+    )
+    // others die without a killer, or by a mob
+    .filter(|c| matches!(c.ev("player"), Some(crate::value::Value::Player(_))) && c.fits(0, "victim"));
     t.event(&["[mob] spawn[ing] [of %-entitytypes%]"], Source::Spawn, "entity|mob:entity", "A mob appears.", "on spawn of phantom:\n    cancel event").cancellable().filter(|c| c.fits(0, "entity"));
     t.event(&["projectile hit", "[(on|of)] %*entitytypes% (hit|land)[ing]"], Source::ProjectileHit, "projectile|entity:entity, shooter|attacker:entity, victim|hit entity|target:entity, hit location:location, hit block:block", "An arrow, snowball and so on hits something.", "on projectile hit:\n    if projectile is a snowball:\n        create explosion of force 2 at projectile").filter(|c| c.pattern() == 0 || c.fits(0, "projectile"));
     t.event(&["explo(d(e|ing)|sion) [of [a[n]] %-entitytypes%]", "entity explo(d(e|ing)|sion)"], Source::Explode, "entity:entity, explosion location:location, explosion power|explosion force|power:number=", "Something is about to explode.", "on explode:\n    cancel event").cancellable().filter(|c| c.fits(0, "entity"));

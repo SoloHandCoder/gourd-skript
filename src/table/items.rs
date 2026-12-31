@@ -11,16 +11,16 @@ use gourd_plugin::Item;
 use serde_json::json;
 
 /// The same item with something changed.
-fn edit(i: &ItemValue, f: impl FnOnce(Item) -> Item) -> ItemValue {
+pub fn edit(i: &ItemValue, f: impl FnOnce(Item) -> Item) -> ItemValue {
     ItemValue { kinds: i.kinds.clone(), item: f(i.item.clone()) }
 }
-fn field(i: Item, name: &str, v: serde_json::Value) -> Item {
+pub fn field(i: Item, name: &str, v: serde_json::Value) -> Item {
     let mut j = serde_json::to_value(&i).unwrap_or_default();
     j[name] = v;
     serde_json::from_value(j).unwrap_or(i)
 }
 /// Changes the item in a slot or variable: the property was asked from `v`.
-fn store(c: &mut C, v: &Value, new: ItemValue) {
+pub fn store(c: &mut C, v: &Value, new: ItemValue) {
     store_in(c, 0, v, new);
 }
 fn store_in(c: &mut C, slot: usize, v: &Value, new: ItemValue) {
@@ -37,7 +37,7 @@ fn store_in(c: &mut C, slot: usize, v: &Value, new: ItemValue) {
     }
 }
 /// Items as they are, with slots kept so that they can be changed.
-fn raw(c: &mut C, slot: usize) -> Vec<Value> {
+pub fn raw(c: &mut C, slot: usize) -> Vec<Value> {
     let e = c.expr(slot);
     e.map(|e| c.run.eval(&e).into_vec()).unwrap_or_default()
 }
@@ -402,7 +402,7 @@ pub fn rows(t: &mut Table) {
 }
 
 /// How many slots things can be put into; armour doesn't count.
-fn room(i: &Inv) -> usize {
+pub fn room(i: &Inv) -> usize {
     if matches!(i, Inv::Player(_)) { 36 } else { i.size() }
 }
 fn name_of(v: &Value) -> Option<Value> {

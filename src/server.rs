@@ -3,7 +3,7 @@ use crate::run::{VARS, complain};
 use crate::state;
 use crate::text::{out, uncolored};
 use crate::value::{self, Inv, ItemValue, MenuData, Value, player_name};
-use gourd_plugin::{BossBar, Click, Entity, Item, Player, players};
+use gourd_plugin::{BossBar, Click, Entity, Item, Location, Player, players};
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -28,6 +28,12 @@ thread_local! {
     static NEW: RefCell<HashSet<Player>> = RefCell::default();
     static NICKS: RefCell<HashMap<Player, Rc<str>>> = RefCell::default();
     static ATTACKERS: RefCell<HashMap<Entity, Entity>> = RefCell::default();
+    /// What nothing can hurt.
+    static SAFE: RefCell<HashSet<Entity>> = RefCell::default();
+    /// Where players were, and when they did something last.
+    static AWAY: RefCell<HashMap<Player, (Location, u64)>> = RefCell::default();
+    /// Some script asks for that.
+    pub static WATCH_IDLE: Cell<bool> = const { Cell::new(false) };
     /// Names with the time at which their ban ends.
     static BANS: RefCell<Option<BTreeMap<String, i64>>> = const { RefCell::new(None) };
     static TIMES: RefCell<std::collections::VecDeque<u64>> = RefCell::default();
@@ -73,6 +79,8 @@ pub fn left(p: Player) {
     NEW.with_borrow_mut(|n| n.remove(&p));
     NICKS.with_borrow_mut(|n| n.remove(&p));
     state::forget(p);
+    set_invulnerable(p.into(), false);
+    AWAY.with_borrow_mut(|a| a.remove(&p));
 }
 pub fn is_new(p: Player) -> bool {
     NEW.with_borrow(|n| n.contains(&p))
@@ -138,6 +146,48 @@ pub fn hit(target: Entity, attacker: Entity) {
 }
 pub fn last_attacker(e: Entity) -> Option<Entity> {
     ATTACKERS.with_borrow(|a| a.get(&e).copied())
+}
+
+// ---- god mode, and who is away ----
+
+/// Nothing hurts it any more. Gourd can't do it by itself, so its damage is cancelled.
+pub fn set_invulnerable(e: Entity, on: bool) {
+    SAFE.with_borrow_mut(|s| {
+        if s.len() > 1000 {
+            s.retain(Entity::exists);
+        }
+        if on { s.insert(e) } else { s.remove(&e) }
+    });
+}
+pub fn is_invulnerable(e: Entity) -> bool {
+    SAFE.with_borrow(|s| s.contains(&e))
+}
+/// Someone wrote something.
+pub fn active(p: Player) {
+    AWAY.with_borrow_mut(|a| {
+        if let Some(a) = a.get_mut(&p) {
+            a.1 = crate::host::clock();
+        }
+    });
+}
+/// Looks who moved, once a second. Does nothing until a script needs it.
+pub fn watch_idle() {
+    if !WATCH_IDLE.get() {
+        return;
+    }
+    let now = crate::host::clock();
+    for p in gourd_plugin::players() {
+        let l = p.location();
+        AWAY.with_borrow_mut(|a| match a.get_mut(&p) {
+            Some(old) if old.0 == l => {}
+            Some(old) => *old = (l, now),
+            None => drop(a.insert(p, (l, now))),
+        });
+    }
+}
+/// Milliseconds.
+pub fn idle(p: Player) -> i64 {
+    AWAY.with_borrow(|a| a.get(&p).map_or(0, |a| crate::host::clock().saturating_sub(a.1) as i64))
 }
 
 // ---- experience: levels and a bar are kept, scripts want points ----

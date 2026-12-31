@@ -36,6 +36,8 @@ always complete.
 - [Worlds, time and weather](#worlds-time-and-weather)
 - [Explosions, lightning and particles](#explosions-lightning-and-particles)
 - [Vectors](#vectors)
+- [Cooldowns](#cooldowns)
+- [Shapes](#shapes)
 - [Time and dates](#time-and-dates)
 - [Places and directions](#places-and-directions)
 - [Comparing](#comparing)
@@ -577,6 +579,35 @@ on world change:
 	send "You are in %player's world% now"
 ```
 
+**Someone walks into a box with two corners, or near a place, or out of it. If the event is cancelled they stay where they were. Teleporting doesn't count**  
+Knows `player`, `past location`, `new location`. Can be cancelled.
+
+```
+[player] (enter[ing]|(leav(e|ing)|exit[ing])) [the] (area|region) (between|from) %location% (and|to) %location%
+[player] (enter[ing]|(leav(e|ing)|exit[ing])) [the] (area|region) within %number% (block|meter|metre)[s] (of|around) %location%
+```
+
+Example:
+
+```skript
+on entering the area between {arena::1} and {arena::2}:
+	send title "&cArena" to player
+```
+
+**Someone walks into another chunk, 16 by 16 blocks**  
+Knows `player`, `past location`, `new location`. Can be cancelled.
+
+```
+[player] (enter[ing] [a] [new]|chang(e|ing)) chunk[s]
+```
+
+Example:
+
+```skript
+on entering a new chunk:
+	send action bar "%chunk id of player%" to player
+```
+
 ### Clicks, blocks and items
 
 **Someone clicks on a block, a mob or into the air. A left click on a mob is an attack, see `on damage`**  
@@ -1077,6 +1108,20 @@ on death of player:
 		add 1 to {kills::%attacker%}
 ```
 
+**A player killed a mob or another player**  
+Knows `player`, `victim`, `death message` (can be changed), `damage cause`, `drops` (can be changed).
+
+```
+[player] kill[ing] [[of] %entitytypes%]
+```
+
+Example:
+
+```skript
+on kill of zombie:
+	add 5 to player's balance
+```
+
 **A mob appears**  
 Knows `event-entity`. Can be cancelled.
 
@@ -1542,6 +1587,31 @@ Example:
 shuffle {queue::*}
 ```
 
+**Puts something between the values of a list variable, which gets new numbers. 1 is the first place**
+
+```
+insert %objects% at [the] (start|end) of %objects%
+insert %objects% at [the] position %number% (of|in) %objects%
+```
+
+Example:
+
+```skript
+insert "stone" at position 2 of {list::*}
+```
+
+**Each one gets what the other one had: variables, lists, blocks or slots of a menu**
+
+```
+swap [the] [values of] %objects% (with|and) %objects%
+```
+
+Example:
+
+```skript
+swap {_a} with {_b}
+```
+
 ### Lists: values
 
 **How many values there are**
@@ -1568,6 +1638,31 @@ Example:
 
 ```skript
 set {_top::*} to indices of {money::*} in descending order
+```
+
+**Which entry of a list variable has the highest or lowest value: who has won**
+
+```
+[the] index of [the] (highest|biggest|(lowest|smallest)) value (of|in) %objects%
+```
+
+Example:
+
+```skript
+broadcast "%index of the highest value of {points::*}% has won!"
+```
+
+**Which entries of a list variable have the highest or lowest values, the best one first. All that a leaderboard needs**
+
+```
+[the] indices of [the] (highest|biggest|(lowest|smallest)) %number% values (of|in) %objects%
+```
+
+Example:
+
+```skript
+loop indices of the highest 10 values of {kills::*}:
+	send "%loop-value%: %{kills::%loop-value%}%"
 ```
 
 **The indices of a list**
@@ -1797,6 +1892,115 @@ if any of {_x::*} is 5:
 	send "yes"
 ```
 
+**A part of a long list, 10 values if nothing else is said. For lists in chat and menus with several pages**
+
+```
+page %number% of %objects% [with %number% [(entries|values|lines)] (per|on each|on a) page]
+```
+
+Example:
+
+```skript
+send page 2 of {warps::*} with 8 per page
+```
+
+**How many pages a list needs; an empty list has one**
+
+```
+[the] page count of %objects% [with %number% [(entries|values|lines)] (per|on each|on a) page]
+```
+
+Example:
+
+```skript
+send "Page 1 of %page count of {warps::*} with 8 per page%"
+```
+
+**The highest or lowest values of a list, sorted**
+
+```
+[the] (highest|biggest|(lowest|smallest)) %number% values (of|in) %objects%
+```
+
+Example:
+
+```skript
+send "Best times: %the lowest 3 values of {times::*}%"
+```
+
+**Only some values of a list, always with the same distance**
+
+```
+every %number%(st|nd|rd|th) (value|element) (of|in) %objects%
+```
+
+Example:
+
+```skript
+loop every 2nd value of {players::*}:
+	add loop-value to {red team::*}
+```
+
+**What is in both lists**
+
+```
+[the] common (values|elements) of %objects% and %objects%
+```
+
+Example:
+
+```skript
+set {_both::*} to common values of {friends::a::*} and {friends::b::*}
+```
+
+**What a list has most often. The first one counts if several do**
+
+```
+[the] most common (value|element) (of|in) %objects%
+```
+
+Example:
+
+```skript
+send "%most common value of {votes::*}% wins"
+```
+
+**How often a list has a value**
+
+```
+[the] number of times %object% (is|appears|occurs) in %objects%
+```
+
+Example:
+
+```skript
+send "%number of times "red" is in {votes::*}% votes for red"
+```
+
+**The list goes round: with 1 the last value becomes the first, with -1 the first one becomes the last**
+
+```
+%objects% shifted by %number%
+```
+
+Example:
+
+```skript
+set {turns::*} to {turns::*} shifted by -1
+```
+
+**One value by chance, where some come more often: each one has a number, and twice the number means twice as often. Good for crates and lucky blocks**
+
+```
+[a] random (value|element) [out] of %objects% weighted by %numbers%
+```
+
+Example:
+
+```skript
+give player random value of diamond, iron ingot and dirt weighted by 1, 10 and 50
+```
+
 ## Numbers and chance
 
 **Calculating, also with times, dates and vectors. `+` joins texts**
@@ -1843,6 +2047,46 @@ Example:
 ```skript
 if {_n} is divisible by 5:
 	send "yes"
+```
+
+**Can it be divided by 2?**
+
+```
+%numbers% is [an] (even|odd) [number[s]]
+```
+
+Example:
+
+```skript
+if player's level is even:
+	give player an emerald
+```
+
+**Has it nothing after the point? Good for amounts that players type**
+
+```
+%numbers% is [a] whole [number[s]]
+```
+
+Example:
+
+```skript
+if {_amount} is not a whole number:
+	send "&cOnly whole numbers, please"
+```
+
+**True by chance: 1 in 100 is the same as `chance of 1%`**
+
+```
+[a] %number% (in|out of) %number% chance
+```
+
+Example:
+
+```skript
+on break of stone:
+	a 1 in 50 chance:
+		drop diamond at block
 ```
 
 ### Numbers and chance: values
@@ -1958,6 +2202,67 @@ Example:
 
 ```skript
 send "%rounded down 5.7%"
+```
+
+**Numbers with the same distance between them, also downwards**
+
+```
+(numbers|integers) from %number% to %number% in steps of %number%
+```
+
+Example:
+
+```skript
+loop numbers from 100 to 0 in steps of 25:
+	send "%loop-value%"
+```
+
+**Roman numerals, from 1 to 3999**
+
+```
+%numbers% (as|in) roman [(numeral|number)[s]]
+```
+
+Example:
+
+```skript
+send "Sharpness %4 as roman numeral%"
+```
+
+**1st, 2nd, 3rd and so on**
+
+```
+%numbers% as [an] ordinal [number]
+```
+
+Example:
+
+```skript
+broadcast "%player% finished %{_place} as ordinal%!"
+```
+
+**Big numbers as 1.5k or 2M, times as 1h 5m 3s**
+
+```
+%numbers/timespans% in short [form]
+```
+
+Example:
+
+```skript
+set line 1 of player's sidebar to "&6%player's balance in short form%"
+```
+
+**Zeros in front, so that all numbers have the same length**
+
+```
+%numbers% with [at least] %number% digits
+```
+
+Example:
+
+```skript
+send "Ticket %{_n} with 4 digits%"
 ```
 
 ## Clickable text
@@ -2111,6 +2416,33 @@ Example:
 ```skript
 if player's tool is stackable:
 	send "Yes"
+```
+
+**Has the item this hidden mark?**
+
+```
+%items% is marked (as|with) %texts%
+```
+
+Example:
+
+```skript
+on right click:
+	if player's tool is marked as "fire wand":
+		make player shoot a small fireball
+```
+
+**Can players eat it?**
+
+```
+%items% is (edible|food)
+```
+
+Example:
+
+```skript
+if player's tool is edible:
+	send "Yummy"
 ```
 
 ### Items: values
@@ -2392,6 +2724,145 @@ Example:
 send "%max stack size of egg%"
 ```
 
+**A potion, splash potion, lingering potion or tipped arrow with an effect of your choice, for 3 minutes if you don't say how long. Write it several times for several effects. It gets a name if it has none**
+
+```
+%items% with [potion] effect %potion effect type% [[of] (level|tier)] [%number%] [(for|lasting) %timespan%]
+```
+
+Example:
+
+```skript
+give player splash potion with effect speed 2 for 30 seconds
+```
+
+**Leather armour, wolf armour or leather horse armour in any colour**
+
+```
+%items% (dyed|painted) %color%
+%color%[-| ]dyed %items%
+```
+
+Example:
+
+```skript
+give player leather chestplate dyed orange
+```
+
+**The colour of leather armour. Not set if it wasn't dyed** (can be changed)
+
+```
+[the] dye colo[u]r of %items%
+%items%'[s] dye colo[u]r
+```
+
+Example:
+
+```skript
+set dye color of player's boots to red
+```
+
+**A number that resource packs use to give an item another look**
+
+```
+%items% with [custom] model data %number%
+```
+
+Example:
+
+```skript
+give player stick named "&bKey" with custom model data 5
+```
+
+**The number for resource packs. Not set if there is none** (can be changed)
+
+```
+[the] [custom] model data of %items%
+%items%'[s] [custom] model data
+```
+
+Example:
+
+```skript
+if custom model data of player's tool is 5:
+	send "That's the key"
+```
+
+**It works as before but looks like another item, or like a model of a resource pack**
+
+```
+%items% that look[s] like %item%
+%items% with [item] model %text%
+```
+
+Example:
+
+```skript
+give player stick named "&cFake" that looks like diamond sword
+```
+
+**How many of it fit into one slot, 1 to 99**
+
+```
+%items% with [a] max[imum] stack size [of] %number%
+```
+
+Example:
+
+```skript
+give player 16 ender pearls with max stack size 64
+```
+
+**Without a tooltip nothing appears when the mouse is over it, good for the background of menus. Without details only the name and lore are shown, but no enchantments, damage and so on**
+
+```
+%items% (without|with (hidden|no)) tooltip
+%items% (without|with (hidden|no)) details
+```
+
+Example:
+
+```skript
+set slot 0 of {_menu} to gray stained glass pane without tooltip
+```
+
+**What an item gives to someone who holds or wears it, as the game shows it: 2 health is one heart, and 4 attack speed is what a hand has. The item loses what it gave by itself, so name everything it should have**
+
+```
+%items% with %number% (attack damage|attack speed|armo[u]r toughness|armo[u]r|[max[imum]] health|knockback resistance|reach|luck)
+```
+
+Example:
+
+```skript
+give player diamond sword with 20 attack damage with 1.6 attack speed
+```
+
+**Puts a hidden mark on an item. Players can't see or fake it, so it is the best way to know the items of your scripts again**
+
+```
+%items% marked (as|with) %text%
+```
+
+Example:
+
+```skript
+give player blaze rod named "&6Fire wand" marked as "fire wand"
+```
+
+**The hidden mark of an item. Not set if it has none** (can be changed)
+
+```
+[the] [hidden] mark of %items%
+%items%'[s] [hidden] mark
+```
+
+Example:
+
+```skript
+set mark of player's tool to "soulbound"
+```
+
 ## Text
 
 **Text stands in quotes. Between percent signs is something to put in. Write "" for a quote and %% for a percent sign**
@@ -2505,6 +2976,34 @@ Example:
 ```skript
 if arg-1 is alphanumeric:
 	send "Fine"
+```
+
+**Is there a web address or the address of a server in it?**
+
+```
+%texts% (contain[s]|has|(doesn't|does not|don't|do not) contain) [a] (link|web address|url)[s]
+```
+
+Example:
+
+```skript
+on chat:
+	if message contains a link:
+		cancel event
+		send "&cNo links, please"
+```
+
+**Are all of its letters big, or small?**
+
+```
+%texts% is [all] [in] (upper|lower) case
+```
+
+Example:
+
+```skript
+if message is in upper case:
+	send "Don't shout"
 ```
 
 ### Text: values
@@ -2859,6 +3358,133 @@ Example:
 
 ```skript
 set {_c} to red color
+```
+
+**A bar made of symbols, for the action bar, a sidebar or a name. It has 20 symbols, green for what is done and gray for the rest, if nothing else is said**
+
+```
+[a] progress bar (of|for) %number% [out] of %number% [with %number% [(symbols|parts|bars)]] [(in|with) %color% and %color%] [using %text%]
+```
+
+Example:
+
+```skript
+send action bar "%progress bar of player's health out of 10 with 10 symbols in red and dark gray using "❤"%"
+```
+
+**With spaces in front, so that it stands in the middle of the chat. It is right for the usual size of the chat**
+
+```
+(centred|centered) %texts%
+%texts% (centred|centered) [in chat]
+```
+
+Example:
+
+```skript
+send centred "&6&lWELCOME" to player
+```
+
+**Letters that look like small capitals**
+
+```
+%texts% in small (caps|capitals|letters)
+small caps %texts%
+```
+
+Example:
+
+```skript
+set title of player's sidebar to "&e%"my server" in small caps%"
+```
+
+**Makes several lines of a long text, without cutting words. Good for the lore of items**
+
+```
+%texts% wrapped (at|after) %number% [(characters|letters)]
+```
+
+Example:
+
+```skript
+set lore of player's tool to {_story} wrapped after 30 characters
+```
+
+**Cuts a text that is too long and puts three dots or something else at its end**
+
+```
+%texts% shortened to %number% [(characters|letters)] [with %text%]
+```
+
+Example:
+
+```skript
+send "%message shortened to 20 characters%"
+```
+
+**Adds spaces or something else until the text is long enough, at its end or on the left**
+
+```
+%texts% (padded|filled up) to %number% [(characters|letters)] [with %text%] [on the left]
+```
+
+Example:
+
+```skript
+send "%{_name} padded to 12 characters with "."%%{_price}%"
+```
+
+**How often a text stands in another one. Upper and lower case are the same**
+
+```
+[the] occurrences of %text% in %texts%
+```
+
+Example:
+
+```skript
+if occurrences of "!" in message > 5:
+	cancel event
+```
+
+**The text up to something, or from there on. Not set if it isn't in the text**
+
+```
+[the] part of %text% (before|after) [the last] %text%
+```
+
+Example:
+
+```skript
+set {_name} to part of arg-1 before ":"
+```
+
+**The words of a text as a list**
+
+```
+[the] words of %texts%
+%texts%'[s] words
+```
+
+Example:
+
+```skript
+loop words of message:
+	if {swear words::*} contains loop-value:
+		cancel event
+```
+
+**How many of the letters are capitals, from 0 to 100. Against people who shout**
+
+```
+[the] share of capital letters in %text%
+```
+
+Example:
+
+```skript
+if share of capital letters in message > 70:
+	set message to message in lower case
 ```
 
 ## If, loops and waiting
@@ -3764,6 +4390,31 @@ Example:
 set boss bar color of {-bar} to green
 ```
 
+**Lines divide the bar. The game can do 6, 10, 12 and 20 parts, the nearest is taken; 1 is a bar without lines**
+
+```
+(split|divide) [the] [boss bar] %bossbars% into %number% (part|segment)[s]
+```
+
+Example:
+
+```skript
+split {-bar} into 10 parts
+```
+
+**Shows a bar to everyone, also to those who join later, or takes it away from all**
+
+```
+always show [the] [boss bar] %bossbars%
+stop showing [the] [boss bar] %bossbars%
+```
+
+Example:
+
+```skript
+always show {-bar}
+```
+
 ### Boss bars: values
 
 **The newest boss bar**
@@ -3919,6 +4570,57 @@ Example:
 
 ```skript
 force player to respawn
+```
+
+**Where players come back after they died, as if they had slept there**
+
+```
+set [the] (respawn|bed) (point|location|place) of %players% to %location%
+set %players%'[s] (respawn|bed) (point|location|place) to %location%
+```
+
+Example:
+
+```skript
+set respawn point of player to player's location
+```
+
+**Gives or takes an advancement of the game, such as `story/mine_diamond`**
+
+```
+(grant|give) [the] advancement %text% to %players%
+(revoke|take) [the] advancement %text% from %players%
+```
+
+Example:
+
+```skript
+grant advancement "story/mine_diamond" to player
+```
+
+**Shows recipes in the recipe book of players, or hides them**
+
+```
+(unlock|lock) [the] recipe[s] [(of|for)] %items% (of|for) %players%
+(unlock|lock) all recipes (of|for) %players%
+```
+
+Example:
+
+```skript
+unlock all recipes for player
+```
+
+**Sends players to another server. It must allow this: `accepts-transfers=true` on servers in Java**
+
+```
+(transfer|connect) %players% to [the] [server] %text% [(on|with) [the] port %number%]
+```
+
+Example:
+
+```skript
+transfer player to "lobby.example.com"
 ```
 
 ### Players: conditions
@@ -4378,6 +5080,75 @@ Example:
 add 50 to player's balance
 ```
 
+**How long someone hasn't moved, looked around, written or used a command**
+
+```
+[the] (idle|afk) time of %players%
+%players%'[s] (idle|afk) time
+```
+
+Example:
+
+```skript
+loop all players:
+	if idle time of loop-player > 10 minutes:
+		kick loop-player due to "You were away"
+```
+
+**Through whose eyes someone in spectator mode looks. Set it to let them do so, delete it to end it** (can be changed)
+
+```
+[the] spectat(or|ed|ing) (target|entity) of %players%
+%players%'[s] spectat(or|ed|ing) (target|entity)
+```
+
+Example:
+
+```skript
+set spectator target of player to {-boss}
+```
+
+**How much an operator may do, from 1 to 4. It is 0 for everybody else**
+
+```
+[the] op[erator] level of %players%
+%players%'[s] op[erator] level
+```
+
+Example:
+
+```skript
+if op level of player >= 3:
+	send "You may stop the server"
+```
+
+**The exact place someone looks at, up to 100 blocks away: on a block or on a mob**
+
+```
+[the] target[ed] (point|spot|location) of %players%
+%players%'[s] target[ed] (point|spot|location)
+```
+
+Example:
+
+```skript
+draw 20 flame particles at target point of player
+```
+
+**Which side of a block someone looks at: up, down, north, south, west or east**
+
+```
+[the] target[ed] [block] (face|side) of %players%
+%players%'[s] target[ed] [block] (face|side)
+```
+
+Example:
+
+```skript
+if target block face of player is "up":
+	send "That's the top"
+```
+
 ## Permissions, kick and ban
 
 ### Permissions, kick and ban: things to do
@@ -4831,6 +5602,106 @@ Example:
 tame last spawned entity for player
 ```
 
+**Changes what mobs and players are able to do. The scale is how big someone is, 1 is normal; a jump strength of 0.42 is a player's, a step height of 1 climbs blocks without jumping. Players keep it until it is reset. Operators see a gray note in chat, because it is done with the command /attribute**
+
+```
+set [the] ((scale|body size)|jump (strength|power)|step height|attack damage|attack speed|movement speed|knockback resistance|reach|safe fall distance|follow range|gravity strength|base armo[u]r) [attribute] of %entities% to %number%
+set %entities%'[s] ((scale|body size)|jump (strength|power)|step height|attack damage|attack speed|movement speed|knockback resistance|reach|safe fall distance|follow range|gravity strength|base armo[u]r) [attribute] to %number%
+```
+
+Example:
+
+```skript
+set scale of player to 0.5
+```
+
+**Back to what is normal for this mob or player**
+
+```
+reset [the] ((scale|body size)|jump (strength|power)|step height|attack damage|attack speed|movement speed|knockback resistance|reach|safe fall distance|follow range|gravity strength|base armo[u]r) [attribute] of %entities%
+reset %entities%'[s] ((scale|body size)|jump (strength|power)|step height|attack damage|attack speed|movement speed|knockback resistance|reach|safe fall distance|follow range|gravity strength|base armo[u]r) [attribute]
+```
+
+Example:
+
+```skript
+reset scale of player
+```
+
+**Nothing can hurt them any more, except falling out of the world and /kill. It ends when a player leaves or the server stops**
+
+```
+make %entities% (invulnerable|invincible|(vulnerable|vincible))
+(enable|disable) god mode (of|for) %entities%
+```
+
+Example:
+
+```skript
+make player invulnerable
+```
+
+**Without it a mob stands still like a statue, good for shops and decoration. It doesn't work for players**
+
+```
+(enable|disable) [the] (ai|artificial intelligence) of %entities%
+(enable|disable) %entities%'[s] (ai|artificial intelligence)
+```
+
+Example:
+
+```skript
+disable ai of last spawned entity
+```
+
+**For everything about mobs that has no syntax of its own. The data is written as in the command /data; the Minecraft Wiki lists what each mob knows. It doesn't work for players**
+
+```
+(add|merge) nbt [data] %text% (to|into) %entities%
+```
+
+Example:
+
+```skript
+add nbt "{powered:1b}" to last spawned creeper
+```
+
+**Another colour for sheep, shulkers and the collars of dogs and cats. The game has 16 of them, the nearest one is used**
+
+```
+dye %entities% %color%
+```
+
+Example:
+
+```skript
+dye target entity pink
+```
+
+**Shows how someone hits, without hurting anybody**
+
+```
+(make|let|force) %entities% [to] swing [(the[ir]|his|her|its|main)] [off[-| ]]((arm|hand)[s])
+```
+
+Example:
+
+```skript
+make player swing arm
+```
+
+**All hearts and all food**
+
+```
+(fully (heal|restore)|restore) %players%
+```
+
+Example:
+
+```skript
+restore player
+```
+
 ### Mobs and health: conditions
 
 **Is a potion effect working on them?**
@@ -5095,6 +5966,20 @@ Example:
 ```skript
 if player has line of sight to target entity:
 	send "There"
+```
+
+**Was it made invulnerable by a script?**
+
+```
+%entities% is (invulnerable|invincible|vulnerable)
+%entities% has god mode
+```
+
+Example:
+
+```skript
+if player is invulnerable:
+	send "Nothing can hurt you"
 ```
 
 ### Mobs and health: values
@@ -5370,6 +6255,18 @@ Example:
 make player look at {spawn}
 ```
 
+**Teleports to a safe place on the ground by chance, at most so far away. Several players go to different places**
+
+```
+randomly teleport %entities% within %number% (blocks|block|meters|metres) (of|around) %location%
+```
+
+Example:
+
+```skript
+randomly teleport player within 1000 blocks around spawn
+```
+
 ### Moving and teleporting: values
 
 **How fast and where something flies** (can be changed)
@@ -5569,6 +6466,82 @@ Example:
 drop 3 diamonds at player
 ```
 
+**Puts the same item into many slots at once: those that are empty, those around the edge, or all**
+
+```
+fill [the] (empty|free) slots (of|in) %inventories% with %item%
+fill [the] (rest|border) of %inventories% with %item%
+fill %inventories% with %item%
+```
+
+Example:
+
+```skript
+fill the border of {_menu} with gray stained glass pane named " "
+```
+
+**Sorts the items by their kind and puts those together that stack. A player's hotbar, armour and off hand stay as they are**
+
+```
+tidy [up] %inventories/players%
+```
+
+Example:
+
+```skript
+tidy up player's inventory
+```
+
+**Moves everything that fits; the rest stays where it is**
+
+```
+(move|transfer) [all] [the] items (from|of|in) %inventory/player% [in]to %inventory/player%
+```
+
+Example:
+
+```skript
+move all items from player's inventory to player's ender chest
+```
+
+**Changes all items of a kind, each stack keeps its size**
+
+```
+replace [all] [the] %items% (in|of) %inventory/player% with %item%
+```
+
+Example:
+
+```skript
+replace all dirt in player's inventory with diamond
+```
+
+**Keeps everything a player carries in a list variable, with armour and off hand, to bring it back later**
+
+```
+(save|remember) [the] inventory of %player% (as|in) %objects%
+(save|remember) %player%'[s] inventory (as|in) %objects%
+```
+
+Example:
+
+```skript
+save player's inventory in {inventories::%player%::*}
+```
+
+**Gives back what was saved with `save inventory`. What the player carries now is lost**
+
+```
+(restore|load) [the] inventory of %player% from %objects%
+(restore|load) %player%'[s] inventory from %objects%
+```
+
+Example:
+
+```skript
+restore player's inventory from {inventories::%player%::*}
+```
+
 ### Inventories and menus: conditions
 
 **Is there room?**
@@ -5583,6 +6556,19 @@ Example:
 ```skript
 if player's inventory has space for 5 diamonds:
 	give player 5 diamonds
+```
+
+**Is there no empty slot left? Armour and the off hand don't count**
+
+```
+%inventories/players% is full
+```
+
+Example:
+
+```skript
+if player's inventory is full:
+	send "&cNo room!"
 ```
 
 ### Inventories and menus: values
@@ -5749,6 +6735,30 @@ on right click on chest:
 	add diamond to inventory of event-block
 ```
 
+**The slots around the edge of a menu, or all that have no item**
+
+```
+[(all [[of] the]|the)] (border|(empty|free)) slots (of|in) %inventory/player%
+```
+
+Example:
+
+```skript
+set border slots of {_menu} to black stained glass pane named " "
+```
+
+**One row or column of a menu. The first is 1**
+
+```
+[(all [[of] the]|the)] slots (of|in) (row|column) %number% (of|in) %inventory/player%
+```
+
+Example:
+
+```skript
+set slots of row 3 of {_menu} to lime stained glass pane
+```
+
 ## Blocks
 
 ### Blocks: things to do
@@ -5787,6 +6797,43 @@ Example:
 
 ```skript
 break player's target block
+```
+
+**Copies a part of the world with chests and signs, at most 32768 blocks. The last place is the corner with the lowest numbers. Good to bring an arena back after a game**
+
+```
+clone [all] [the] blocks (between|within|from) %location% (and|to) %location% to %location%
+```
+
+Example:
+
+```skript
+clone the blocks between {arena copy::1} and {arena copy::2} to {arena}
+```
+
+**Changes the biome of a box: colours of grass and water, weather and mobs**
+
+```
+set [the] biome (between|within|from) %location% (and|to) %location% to %biome%
+```
+
+Example:
+
+```skript
+set the biome between {a} and {b} to desert
+```
+
+**Makes a tree of the game grow, such as oak, birch, spruce, jungle, acacia, dark oak or cherry, or places any other feature or structure by its name**
+
+```
+(grow|plant|generate) [a[n]] <.+> tree (at|on) %locations%
+(place|generate) [the] (feature|structure) %text% (at|on) %locations%
+```
+
+Example:
+
+```skript
+grow a cherry tree at player
 ```
 
 ### Blocks: conditions
@@ -5954,6 +7001,45 @@ Example:
 teleport player to location above highest block at player
 ```
 
+**The six blocks at the sides of a block, above and below it**
+
+```
+[(all [[of] the]|the)] blocks (next to|touching) %blocks%
+```
+
+Example:
+
+```skript
+loop blocks next to event-block:
+	if loop-block is lava:
+		send "&cCareful, lava!"
+```
+
+**The block and all of the same kind that touch it, one after another: a whole vein of ore or the trunk of a tree. At most 100 if you don't say how many**
+
+```
+[(all [[of] the]|the)] blocks (connected|attached) to %block% [up to %number%]
+```
+
+Example:
+
+```skript
+on break of any ore:
+	break blocks connected to event-block using player's tool
+```
+
+**Parts of a box with two corners: its four walls, floor, roof, the frame of its edges, or everything around it**
+
+```
+[(all [[of] the]|the)] (wall[s]|floor|(roof|ceiling)|(frame|edges)|shell) blocks (between|from) %location% (and|to) %location%
+```
+
+Example:
+
+```skript
+set wall blocks between {a} and {b} to glass
+```
+
 ## Signs
 
 ### Signs: things to do
@@ -6089,8 +7175,8 @@ set difficulty of world "world" to hard
 ```
 set [the] gamerule %text% (of|in) %worlds% to %number/boolean/text%
 set [the] gamerule %text% to %number/boolean/text%
-set [the] gamerule <[a-zA-Z_]+> (of|in) %worlds% to %number/boolean/text%
-set [the] gamerule <[a-zA-Z_]+> to %number/boolean/text%
+set [the] gamerule <.+> (of|in) %worlds% to %number/boolean/text%
+set [the] gamerule <.+> to %number/boolean/text%
 ```
 
 Example:
@@ -6133,6 +7219,93 @@ Example:
 
 ```skript
 stop the server
+```
+
+**How many blocks the world border is wide, at once or slowly. It is the border of the player's world if you don't name one**
+
+```
+set [the] (size|width) of [the] world border [(of|in) %world%] to %number% [(over|in|within) %timespan%]
+set [the] world border [(size|width)] [(of|in) %world%] to %number% [(over|in|within) %timespan%]
+```
+
+Example:
+
+```skript
+set size of world border to 100 over 5 minutes
+```
+
+**Makes the world border wider or narrower than it is now**
+
+```
+(grow|widen|shrink) [the] world border [(of|in) %world%] by %number% [block[s]] [(over|in|within) %timespan%]
+```
+
+Example:
+
+```skript
+shrink world border by 50 blocks over 1 minute
+```
+
+**Where the middle of the world border is**
+
+```
+(center|centre|move) [the] world border (at|to|on) %location%
+```
+
+Example:
+
+```skript
+center world border at player
+```
+
+**As far away as it is in a new world**
+
+```
+(remove|reset) [the] world border [(of|in) %world%]
+```
+
+Example:
+
+```skript
+reset world border
+```
+
+**Everything stands still, only players can move. Scripts go on, too**
+
+```
+(freeze|unfreeze) [the] (game|world|server)
+```
+
+Example:
+
+```skript
+freeze the game
+```
+
+**How fast the game runs: 20 is normal, 10 half as fast, 40 twice. Waiting times in scripts change with it**
+
+```
+set [the] [game] tick rate to %number%
+reset [the] [game] tick rate
+```
+
+Example:
+
+```skript
+set tick rate to 10
+```
+
+**The place goes on working while nobody is there, for farms and machines**
+
+```
+keep [the] chunk[s] (of|at) %locations% loaded
+stop keeping [the] chunk[s] (of|at) %locations% loaded
+```
+
+Example:
+
+```skript
+keep the chunk at player loaded
 ```
 
 ### Worlds, time and weather: conditions
@@ -6218,7 +7391,7 @@ loop all worlds:
 	send "%loop-world%"
 ```
 
-**Where new players start**
+**Where new players start. It can be set, only in the world `world`** (can be changed)
 
 ```
 [the] spawn[s] [(point|location)[s]] [of %worlds%]
@@ -6704,6 +7877,137 @@ Example:
 set {_v} to {_v} rotated around y-axis by 90
 ```
 
+## Cooldowns
+
+### Cooldowns: things to do
+
+**Remembers that a player has to wait. You choose the name; each player has a time of their own for it. It goes on when the server restarts, because it is kept in {cooldown::name::uuid}**
+
+```
+start [a|the] cooldown %text% (of|with) %timespan% for %players%
+put %players% on cooldown [for] %text% for %timespan%
+```
+
+Example:
+
+```skript
+start cooldown "kit" of 5 minutes for player
+```
+
+**The player doesn't have to wait any longer**
+
+```
+end [the] cooldown %text% (of|for) %players%
+```
+
+Example:
+
+```skript
+end cooldown "kit" of player
+```
+
+### Cooldowns: conditions
+
+**Does a player still have to wait?**
+
+```
+%players% is on cooldown [for] %text%
+%players% has [a] cooldown %text%
+```
+
+Example:
+
+```skript
+if player is on cooldown "kit":
+	send "&cWait %cooldown "kit" of player%"
+	stop
+```
+
+### Cooldowns: values
+
+**How long a player still has to wait. It can be changed** (can be changed)
+
+```
+[the] [remaining] cooldown %text% (of|for) %players%
+```
+
+Example:
+
+```skript
+remove 10 seconds from cooldown "kit" of player
+```
+
+## Shapes
+
+### Shapes: things to do
+
+**Shapes made of particles, or of dust in a colour. Everyone near sees them, or only the players you name**
+
+```
+(draw|show|play) [a] (circle|(sphere|ball)) of %particles/colors% [(particle|dust)[s]] around %location% with radius %number% [(for|to) %players%]
+(draw|show|play) [a] (spiral|helix) of %particles/colors% [(particle|dust)[s]] around %location% with radius %number% and height %number% [(for|to) %players%]
+```
+
+Example:
+
+```skript
+draw a circle of flame particles around player with radius 2
+```
+
+**A line of particles, such as the beam of a wand, or the edges of a box, to show someone where an area is**
+
+```
+(draw|show|play) [a] (line|box) of %particles/colors% [(particle|dust)[s]] (from|between) %location% (to|and) %location% [(for|to) %players%]
+```
+
+Example:
+
+```skript
+draw a line of red dust from player's head to player's target point
+```
+
+### Shapes: values
+
+**Places all around another one. Without a number there are enough for particles to look like a line**
+
+```
+[(all [[of] the]|the)] points (of|on) [a] (circle|(sphere|ball)) around %location% with radius %number% [(and|with) %number% points]
+```
+
+Example:
+
+```skript
+loop points on a circle around player with radius 5 and 8 points:
+	spawn a zombie at loop-value
+```
+
+**Places on the way from one to another, or on the edges of a box with these corners. A line has four of them in a block if you say nothing else**
+
+```
+[(all [[of] the]|the)] points (of|on) [a] (line|box) (between|from) %location% (and|to) %location% [every %number% block[s]]
+```
+
+Example:
+
+```skript
+loop points on a line from player to {home} every 2 blocks:
+	draw 1 flame particle at loop-value
+```
+
+**Places that go around and up, from the bottom to the top**
+
+```
+[(all [[of] the]|the)] points (of|on) [a] (spiral|helix) around %location% with radius %number% and height %number% [(and|with) %number% turns]
+```
+
+Example:
+
+```skript
+loop points on a spiral around player with radius 1 and height 3:
+	draw 1 flame particle at loop-value
+	wait 1 tick
+```
+
 ## Time and dates
 
 ### Time and dates: conditions
@@ -6734,6 +8038,45 @@ Example:
 ```skript
 if {event} is in the past:
 	send "It is over"
+```
+
+**On which day is a date? A day begins at midnight**
+
+```
+%dates% is (today|yesterday|tomorrow)
+```
+
+Example:
+
+```skript
+if {last reward::%player%} is today:
+	send "Come back tomorrow"
+```
+
+**Is it Saturday or Sunday?**
+
+```
+%dates% is (on|at) [a|the] weekend
+```
+
+Example:
+
+```skript
+if now is on the weekend:
+	broadcast "Double coins!"
+```
+
+**Are two dates on the same day?**
+
+```
+%date% is on the same day as %date%
+```
+
+Example:
+
+```skript
+if now is on the same day as {birthday}:
+	broadcast "Happy birthday!"
 ```
 
 ### Time and dates: values
@@ -6862,6 +8205,56 @@ Example:
 wait {_n} seconds
 ```
 
+**One part of a date as a number. The week begins with Monday, which is 1**
+
+```
+[the] (year|month|day of [the] week|day of [the] year|hour|minute|second|day [of [the] month]) of [the] [date] %dates%
+```
+
+Example:
+
+```skript
+if hour of now is between 8 and 12:
+	send "Good morning"
+```
+
+**The name of the day of the week or of the month**
+
+```
+[the] (month|(weekday|day)) name of %dates%
+```
+
+Example:
+
+```skript
+send "Have a nice %day name of now%!"
+```
+
+**The first moment of a day, week, month, year or hour, of now or of another date. The week begins with Monday**
+
+```
+[the] (start|beginning) of [the] (day|week|month|year|hour) [of %date%]
+```
+
+Example:
+
+```skript
+if {last reward::%player%} < start of the day:
+	send "&aA new reward waits for you!"
+```
+
+**A time as a clock shows it, such as 1:05 or 1:02:09. The stopwatch adds hundredths: 1:05.32**
+
+```
+%timespans% as [a] (clock|(stopwatch|race time))
+```
+
+Example:
+
+```skript
+send action bar "%time since {start::%player%} as clock%"
+```
+
 ## Places and directions
 
 ### Places and directions: conditions
@@ -6905,6 +8298,19 @@ Example:
 ```skript
 if player is within 5 blocks of {spawn}:
 	send "At spawn"
+```
+
+**Are two places in the same square of 16 by 16 blocks?**
+
+```
+%location% is in the same chunk as %location%
+```
+
+Example:
+
+```skript
+if player is in the same chunk as {shop}:
+	send "Welcome to the shop"
 ```
 
 ### Places and directions: values
@@ -7091,6 +8497,31 @@ Example:
 give player drops of target block using diamond pickaxe
 ```
 
+**A place by chance on the same height, at most so far away**
+
+```
+[a] random (location|point|place) within %number% (block|meter|metre)[s] (of|around) %location%
+```
+
+Example:
+
+```skript
+spawn a zombie at random location within 10 blocks of player
+```
+
+**A name for the chunk, 16 by 16 blocks, that something is in: world and numbers, such as `world 3 -2`. Good as an index for land that belongs to someone**
+
+```
+[the] chunk (id|key|name) of %locations%
+%locations%'[s] chunk (id|key|name)
+```
+
+Example:
+
+```skript
+set {land::%chunk id of player%} to player
+```
+
 ## Comparing
 
 ### Comparing: conditions
@@ -7256,6 +8687,18 @@ if player's gamemode is creative or spectator:
 
 | Function | Gives | What it does | Example |
 |---|---|---|---|
+| `sign(n: number)` | number | 1 for numbers above 0, -1 below and 0 for 0. | `sign(-5)` |
+| `cbrt(n: number)` | number | Cube root. | `cbrt(27)` |
+| `hypot(a: number, b: number)` | number | The long side of a triangle with a right angle, and the way from one point to another. | `hypot(3, 4)` |
+| `lerp(from: number, to: number, part: number)` | number | A number between two others: part 0 is the first, 1 the second, 0.5 the middle. | `lerp(10, 20, 0.5)` |
+| `mapRange(n: number, from1: number, to1: number, from2: number, to2: number)` | number | Brings a number from one range into another, such as 0 to 20 into 0 to 100. | `mapRange(5, 0, 20, 0, 100)` |
+| `roundTo(n: number, step: number)` | number | The next number that can be divided by step. | `roundTo(47, 5)` |
+| `percent(part: number, whole: number)` | number | How many percent of the whole a part is. | `percent(5, 20)` |
+| `gcd(a: number, b: number)` | number | The biggest whole number that divides both. | `gcd(12, 18)` |
+| `toBase(n: number, base: number)` | text | A whole number in another number system: 2 is binary, 16 hexadecimal. | `toBase(255, 16)` |
+| `fromBase(digits: text, base: number)` | number | Reads a number of another number system. | `fromBase("ff", 16)` |
+| `hsv(hue: number, saturation: number = 100, brightness: number = 100)` | color | A colour by its place in the rainbow: hue goes from 0 (red) to 360, the others from 0 to 100. | `hsv(120)` |
+| `mixColors(a: color, b: color, part: number = 0.5)` | color | A colour between two others; with part 0 it is the first, with 1 the second. | `mixColors(red, blue)` |
 | `round(n: number, d: number = 0)` | number | Rounds; d is the number of decimals. | `round(5.678, 1)` |
 | `floor(n: number)` | number | The next whole number below. | `floor(5.7)` |
 | `ceil(n: number)` | number | The next whole number above. | `ceil(5.2)` |

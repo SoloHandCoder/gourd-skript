@@ -92,8 +92,8 @@ pub fn fire_in(script: &str, s: Source) {
     }
 }
 
-/// Listens to what the scripts need now. `attackers`: some script asks who hit someone.
-pub fn wire(attackers: bool) {
+/// Listens to what the scripts need now. `all_damage`: some script asks who hit someone, or makes things invulnerable.
+pub fn wire(all_damage: bool) {
     let mut all: HashMap<Source, Vec<Rc<Trigger>>> = HashMap::new();
     for s in scripts() {
         for t in &s.triggers {
@@ -120,7 +120,7 @@ pub fn wire(attackers: bool) {
     if has(Source::Click) || has(Source::HitBlock) {
         l.push(listen(hit_block));
     }
-    if has(Source::Damage) || attackers {
+    if has(Source::Damage) || all_damage {
         l.push(listen(damage));
     }
     if has(Source::Death) {
@@ -425,6 +425,9 @@ fn damage(e: &mut gourd_plugin::DamageEvent) {
     if let Some(a) = e.attacker {
         server::hit(e.target, a);
     }
+    if server::is_invulnerable(e.target) && !["out_of_world", "generic_kill"].contains(&&*e.cause()) {
+        return e.cancel();
+    }
     if !used(Source::Damage) {
         return;
     }
@@ -476,6 +479,7 @@ pub fn quit(e: &mut gourd_plugin::QuitEvent) {
 }
 pub fn chat(e: &mut gourd_plugin::ChatEvent) {
     let p = e.player;
+    server::active(p);
     let name = server::chat_name(p);
     if !used(Source::Chat) {
         if let Some(n) = name {
@@ -515,6 +519,7 @@ pub fn chat(e: &mut gourd_plugin::ChatEvent) {
     }
 }
 pub fn command(e: &mut gourd_plugin::CommandEvent) {
+    server::active(e.player);
     if !used(Source::Command) {
         return;
     }

@@ -930,3 +930,45 @@ on lightning:
 on lightning strike:
 	if distance between event-location and {spawn} < 100:
 		cancel event
+
+== event kill = Kill
+-- Money for every zombie.
+on kill of zombie:
+	add 5 to player's balance
+	send action bar "&6+5 coins" to player
+-- Counts kills in fights between players.
+on kill of player:
+	add 1 to {kills::%player%}
+	broadcast "&c%player% &7beat &c%victim% &7(%{kills::%player%}% kills)"
+-- A chance for a rare head.
+on player kill of creeper:
+	a 1 in 20 chance:
+		add creeper head to drops
+
+== event enter area between location and location = Enter or leave an area
+-- A greeting at the gate of the town.
+on entering the area between {town::1} and {town::2}:
+	send title "&aHill Town" with subtitle "&7Be nice to each other" to player
+-- Only players with a ticket get in.
+on player entering the region within 5 blocks of {cinema}:
+	if player doesn't have permission "cinema.ticket":
+		cancel event
+		send action bar "&cYou need a ticket" to player
+-- No flying outside of the lobby.
+on leaving the area between {lobby::1} and {lobby::2}:
+	set flight mode of player to false
+	send "&7You left the lobby." to player
+
+== event enter chunk = Enter another chunk
+-- Shows whose land it is.
+on entering a new chunk:
+	set {_owner} to {land::%chunk id of player%}
+	if {_owner} is set:
+		send action bar "&eLand of %{_owner}%" to player
+	else:
+		send action bar "&7Nobody's land" to player
+-- Counts how far somebody has explored.
+on player changing chunk:
+	if {seen::%player%::%chunk id of player%} isn't set:
+		set {seen::%player%::%chunk id of player%} to true
+		add 1 to {explored::%player%}
