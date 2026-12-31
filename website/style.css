@@ -184,6 +184,7 @@ pre.sk { padding: .8rem 1rem; overflow-x: auto; background: var(--code); border:
 .text p code, .text li code, .text .legend code { background: light-dark(#e6e9de, #262b23) }
 .text { max-width: 46rem }
 .text h2 { margin-top: 2.6rem; font-size: 1.5rem; font-weight: 720; letter-spacing: -.015em }
+.text h3 { margin-top: 1.8rem; font-size: 1.15rem; font-weight: 700 }
 .text p, .text ul { margin-top: .8rem; max-width: 72ch }
 .text ul { padding-left: 1.2rem; list-style: disc }
 .text li + li { margin-top: .3rem }

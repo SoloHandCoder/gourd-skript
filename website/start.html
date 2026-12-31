@@ -29,6 +29,7 @@
 			<li><a href="#patterns">How to read a pattern</a></li>
 			<li><a href="#variables">Variables</a></li>
 			<li><a href="#commands">Commands</a></li>
+			<li><a href="#ideas">Things to do</a></li>
 			<li><a href="#mistakes">When something is wrong</a></li>
 		</ul>
 	</aside>
@@ -37,7 +38,7 @@
 		<p>A script says what should happen on your server, in plain English. You need a Gourd server with the plugin, and a text editor.</p>
 
 		<h2 id="first">Your first script</h2>
-		<p>Make a text file <code>plugins/skript/hello.sk</code> and put this into it. Move the lines to the right with the Tab key.</p>
+		<p>The plugin makes the folder <code>plugins/Skript</code> when it starts for the first time. Make a text file <code>hello.sk</code> in it and put this into the file. Move the lines to the right with the Tab key.</p>
 		<pre class="sk">on join:
 	send "&amp;aWelcome, %player%!" to player
 	give player 3 cookies</pre>
@@ -109,6 +110,97 @@ on break of diamond ore:
 			<li>An argument in <code>[ ]</code> can be left out. The value after <code>=</code> is used then.</li>
 			<li>With a <code>permission:</code>, only operators and players who have it can use the command.</li>
 			<li>All lines that a command can have are at <a href="index.html#structure-command">Command</a>.</li>
+		</ul>
+
+		<h2 id="ideas">Things to do</h2>
+		<p>Not sure what to build? Copy one of these, try it, and then change it until it is yours.</p>
+
+		<h3>A daily reward</h3>
+		<p><code>/gift</code> gives something once a day, from midnight on.</p>
+		<pre class="sk">command /gift:
+	trigger:
+		if {gift::%player%} is today:
+			send "&amp;cYou had your gift today. Come back tomorrow!"
+			stop
+		set {gift::%player%} to now
+		give player random value of diamond, gold ingot and bread weighted by 1, 5 and 20
+		send "&amp;aEnjoy your gift!"</pre>
+
+		<h3>A race against the clock</h3>
+		<p>Put a gold block at the start and an emerald block at the end of a parkour, and walk over them.</p>
+		<pre class="sk">on walking on gold block:
+	set {-race::%player%} to now
+	send action bar "&amp;aGo!" to player
+
+on walking on emerald block:
+	{-race::%player%} is set
+	send title "&amp;6%time since {-race::%player%} as stopwatch%" to player
+	delete {-race::%player%}</pre>
+
+		<h3>Warps</h3>
+		<p>Stand somewhere and type <code>/setwarp shop</code>. Everybody can go there with <code>/warp shop</code>.</p>
+		<pre class="sk">command /setwarp &lt;text&gt;:
+	permission: my.warps
+	trigger:
+		set {warps::%arg-1%} to player's location
+		send "&amp;aSaved."
+
+command /warp &lt;text&gt;:
+	trigger:
+		if {warps::%arg-1%} is set:
+			teleport player to {warps::%arg-1%}
+		else:
+			send "&amp;cThere are: %indices of {warps::*} ? "none"%"</pre>
+
+		<h3>A kill streak at the side of the screen</h3>
+		<p>It counts how many monsters somebody beats without dying.</p>
+		<pre class="sk">on kill of monster:
+	add 1 to {-streak::%player%}
+
+on death of player:
+	delete {-streak::%victim%}
+
+every 1 second:
+	loop all players:
+		set title of loop-player's sidebar to "&amp;6&amp;lMy server"
+		set line 1 of loop-player's sidebar to "&amp;7Streak: &amp;c%{-streak::%loop-player%} ? 0%"</pre>
+
+		<h3>A lucky block</h3>
+		<p>Every sponge that breaks is a surprise, a good or a bad one.</p>
+		<pre class="sk">on break of sponge:
+	cancel event
+	set event-block to air
+	draw a ball of yellow dust around event-block with radius 1
+	if 1 in 3 chance:
+		spawn 2 zombies at event-block
+		send "&amp;2Oh no!" to player
+	else:
+		drop a diamond at event-block
+		send "&amp;bLucky you!" to player</pre>
+
+		<h3>A wand</h3>
+		<p>It pulls you to where you look, but needs a rest after that.</p>
+		<pre class="sk">command /hook:
+	trigger:
+		give player blaze rod named "&amp;bHook" marked as "hook"
+
+on right click with blaze rod:
+	player's tool is marked as "hook"
+	target point of player is set
+	player is not on cooldown "hook"
+	start cooldown "hook" of 3 seconds for player
+	draw a line of light blue dust from player's head to target point of player
+	push player towards target point of player at speed 1.5</pre>
+
+		<h3>More</h3>
+		<p>The <a href="https://github.com/SoloHandCoder/gourd-skript/tree/main/examples">examples folder</a> has 20 bigger scripts, ready to use: a parkour with checkpoints and best times, warps in a menu, crates with keys, land that players can claim, a battle with a border that gets smaller, a vein miner, a shop, homes, money and more. Put the file into <code>plugins/Skript/</code> and type <code>/skript reload</code>.</p>
+		<p>And some ideas to try on your own:</p>
+		<ul>
+			<li>A door that only opens at night, or only for players who hold a certain <a href="index.html#expression-items-marked-as-text">marked item</a>.</li>
+			<li>A world that grows by a block for each diamond, with the <a href="index.html#effect-grow-world-border-by-number">world border</a>.</li>
+			<li>A leaderboard with <a href="index.html#expression-indices-of-highest-number-values-of-objects">the highest values</a> of a list.</li>
+			<li>A boss that is four times as big, with <a href="index.html#effect-set-scale-of-entities-to-number">attributes</a>.</li>
+			<li>A house that builds itself from <a href="index.html#expression-wall-blocks-between-location-and-location">walls, floor and roof</a>.</li>
 		</ul>
 
 		<h2 id="mistakes">When something is wrong</h2>
