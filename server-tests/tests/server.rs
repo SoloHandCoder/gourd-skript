@@ -1241,13 +1241,16 @@ fn example_games_can_be_played() {
     packet(&mut a, s2c::SET_ACTION_BAR_TEXT, "+4 blocks");
     a.send(Packet::new(c2s::PLAYER_INPUT).u8(0));
     // a crate
-    a.command("clear Alice");
     a.command("setblock 8 -60 11 chest");
     a.command("tp 8.5 -60 8.5");
     a.wait(s2c::PLAYER_POSITION).unwrap();
     a.look(0.0, 22.0);
     a.idle(500).unwrap();
     asks(&mut a, "setcrate", "This is the crate now");
+    // the key has to be in the hand, so nothing else may be picked up
+    a.command("kill @e[type=item]");
+    a.command("clear Alice");
+    a.idle(200).unwrap();
     asks(&mut a, "cratekey Alice", "You got a crate key");
     a.click_block((8, -60, 11), 2);
     window(&mut a);

@@ -442,7 +442,7 @@ fn damage(e: &mut gourd_plugin::DamageEvent) {
 fn death(e: &mut gourd_plugin::DeathEvent) {
     let old = e.message().map(|m| from_game(&m));
     let now = e.clone();
-    let s = Shot::new().with("victim", e.entity).with("attacker", e.killer).with("damage cause", cause_word(&e.cause())).with("death message", old.clone());
+    let s = Shot::new().with("victim", e.entity).with("attacker", e.killer).with("player", e.killer.and_then(|k| k.as_player())).with("damage cause", cause_word(&e.cause())).with("death message", old.clone());
     let s = s.asks(move |what| (what == "drops").then(|| now.drops().vals())).fire(Source::Death);
     let new = s.get("death message").first().map(|v| v.show().to_string());
     if new != old {
