@@ -1,7 +1,18 @@
-# Skript for Gourd
+<p align="center"><img src="docs/images/gourd.svg" width="96" height="96" alt="The Gourd logo: an orange bottle gourd"></p>
 
-Change your Minecraft server by writing what should happen, in plain English. No programming needed, and no restart: write a
-file, type `/skript reload`, and it works.
+<h1 align="center">Skript for Gourd</h1>
+
+<p align="center">Change your Minecraft server by writing what should happen, in plain English.<br>No programming needed, and no restart. For the <a href="https://github.com/SoloHandCoder/gourd">Gourd</a> server.</p>
+
+<p align="center">
+  <a href="https://github.com/SoloHandCoder/gourd-skript/releases/latest"><img src="https://img.shields.io/github/v/release/SoloHandCoder/gourd-skript?label=version&color=d2691e" alt="Newest version"></a>
+  <img src="https://img.shields.io/badge/Minecraft-26.4.1-3f7d2c" alt="Minecraft 26.4.1">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-555555" alt="License: MIT"></a>
+</p>
+
+<p align="center"><a href="https://github.com/SoloHandCoder/gourd-skript/releases/latest"><b>Download</b></a> · <a href="#install">Install</a> · <a href="https://solohandcoder.github.io/gourd-skript/"><b>Website with everything you can write</b></a> · <a href="#examples">Examples</a></p>
+
+![A server in Minecraft with a sidebar made by a script, and the answer of the command /heal in the chat](docs/images/in-the-game.png)
 
 ```skript
 on join:
@@ -14,31 +25,28 @@ command /heal:
 		send "&dYou feel better."
 ```
 
-It is made after [SkriptLang](https://github.com/SkriptLang/Skript) for Java servers and understands the same language, but it
-is a new program for [Gourd](https://github.com/SoloHandCoder/gourd) and contains nothing of the original. Many scripts for the
-original work here without a change; see [what is different](#what-is-different).
+Write a file, type `/skript reload`, and it works. The sidebar in the picture is a script as well.
 
 ## Install
 
+**With the launcher** (Gourd 0.2.0 or newer): open **Plugins**, then **Discover plugins**, and click **Install** next to Skript. Done.
+
+**By hand:**
+
 1. Download `gourd_skript.wasm` from the [release page](https://github.com/SoloHandCoder/gourd-skript/releases/latest).
 2. Put it into the folder `plugins` of your server.
-3. Start the server. If it runs already, type `plugins reload` in its console.
+3. Start the server. If it runs already, type `plugin reload` in its console.
 
 Nothing has to be changed in `gourd.toml`.
 
-**To build it yourself** you need [Rust](https://rustup.rs). The file is in `target/wasm32-unknown-unknown/release` afterwards:
-
-```
-rustup target add wasm32-unknown-unknown
-cargo build --release --target wasm32-unknown-unknown
-```
-
 ## Your first script
 
-1. Make the folder `plugins/skript` if it isn't there.
-2. Make a text file in it that ends with `.sk`, for example `plugins/skript/hello.sk`, and copy the example from above into it.
-   Lines are moved to the right with the Tab key.
+1. Open the folder `plugins/Skript`. The plugin makes it at its first start.
+2. Make a text file in it that ends with `.sk`, for example `hello.sk`, and copy the example from above into it. Lines are moved to the right with the Tab key.
 3. Type `/skript reload` in the game (as an operator) or `skript reload` in the console.
+
+> [!IMPORTANT]
+> Don't make a second folder called `skript`. On Linux, `Skript` and `skript` are two different folders, and only one of them is read. If you already have `plugins/skript` and no other, keep it: it works, too.
 
 If something is wrong, you are told the file, the line, and often what you may have meant:
 
@@ -48,15 +56,23 @@ hello.sk, line 2: I don't understand this line: sned "&aWelcome, %player%!" to p
 
 Everything else in the file still works.
 
-**[Everything you can write](docs/SYNTAX.md)**: a short course, and the list of all events, effects, conditions and values, each
-with an example.
+## Everything you can write
 
-**The website** has the same list with a search, filters and several examples for everything. Download this repository and open
-[`website/index.html`](website) in a browser; it needs no internet and no server.
+The **[website](https://solohandcoder.github.io/gourd-skript/)** lists all events, effects, conditions and values. It has a search, filters, and several examples for each entry. Start with [Getting started](https://solohandcoder.github.io/gourd-skript/start.html).
+
+<p align="center">
+<a href="https://solohandcoder.github.io/gourd-skript/">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/website-dark.png">
+  <img src="docs/images/website-light.png" alt="The website: a search for boss bar, and an example to copy">
+</picture></a>
+</p>
+
+The same list, with a short course, is in [docs/SYNTAX.md](docs/SYNTAX.md). Without internet, download this repository and open `website/index.html` in a browser.
 
 ## Examples
 
-Copy any of these from [`examples`](examples) into `plugins/skript`:
+Copy any of these from [`examples`](examples) into `plugins/Skript`:
 
 | File | What it does |
 |---|---|
@@ -72,7 +88,13 @@ Copy any of these from [`examples`](examples) into `plugins/skript`:
 | [daily_reward.sk](examples/daily_reward.sk) | a present every day |
 | [announcements.sk](examples/announcements.sk) | news every five minutes, `/announce` |
 
+<p align="center"><img src="docs/images/shop.png" width="420" alt="The menu of shop.sk with planks, steaks, a pickaxe and a diamond"></p>
+
+<p align="center"><sub><code>/shop</code> from shop.sk</sub></p>
+
 ## Commands
+
+Only operators can use them. `/sk` is short for `/skript`.
 
 | Command | What it does |
 |---|---|
@@ -82,11 +104,9 @@ Copy any of these from [`examples`](examples) into `plugins/skript`:
 | `/skript list` | the scripts that are on and off |
 | `/skript info shop` | events, commands and mistakes of a script |
 
-`/sk` is short for `/skript`. Only operators can use them.
+## Files and permissions
 
-## Files
-
-| In `plugins/skript` | |
+| In `plugins/Skript` | |
 |---|---|
 | `*.sk`, also in folders | your scripts |
 | `variables` | what scripts remember. It is saved all the time, so a crash loses nothing. Make copies of the whole folder, and don't change it while the server runs |
@@ -104,20 +124,41 @@ Alice = ["economy.*", "moderation.*"]
 
 ## What is different
 
-- Addons for Skript (`.jar` files) don't work. The most used things of a few are built in: side boards, tab list, menus,
-  boss bars and holograms.
+This plugin is made after [SkriptLang](https://github.com/SkriptLang/Skript) for Java servers and understands the same language. It is a new program and contains nothing of the original. Many scripts for the original work here without a change, but not all:
+
+- Addons for Skript (`.jar` files) don't work. The most used things of a few are built in: side boards, tab list, menus, boss bars and holograms.
 - Java code in scripts (skript-reflect), databases and web requests don't exist.
+- A script that runs for more than about half a second without a `wait` is stopped, so that the server doesn't freeze.
+- What Gourd itself can't do yet gives an error with the line, never silence.
+
+<details>
+<summary><b>Smaller differences</b></summary>
+
 - `hide player` ends when one of the two leaves the server. Hidden players can still be heard, and their chat can be seen.
-- Kills and damage that a script does itself reach `on death` and `on damage` a moment later: the event runs, but can't be
-  cancelled or changed there.
+- Kills and damage that a script does itself reach `on death` and `on damage` a moment later: the event runs, but can't be cancelled or changed there.
 - Drops can only be changed for blocks that players break and for deaths that a script didn't cause itself.
 - An ender chest opens only for its owner. Scripts can see and change it for everyone who is online.
 - Tags that a script makes with `register` belong to the plugin: the game's own recipes and rules don't know them.
 - Names above mobs are always visible; and Gourd has no worlds besides the overworld, the Nether and the End.
-- A script that runs for more than about half a second without a `wait` is stopped, so that the server doesn't freeze.
-- What Gourd itself can't do yet gives an error with the line, never silence.
+
+</details>
 
 ## For developers
+
+<details>
+<summary><b>Build it yourself</b></summary>
+
+You need [Rust](https://rustup.rs). The file `gourd_skript.wasm` is in `target/wasm32-unknown-unknown/release` afterwards:
+
+```bash
+rustup target add wasm32-unknown-unknown
+cargo build --release --target wasm32-unknown-unknown
+```
+
+</details>
+
+<details>
+<summary><b>Add something to the language, run the tests</b></summary>
 
 One table describes the whole language; see [`src/table`](src/table). A new effect is one row:
 
@@ -127,17 +168,29 @@ t.effect(&["kill %entities%"], "Kills mobs or players.", "kill the target", |c| 
 
 - `cargo test` checks the language, every example in the table and in these texts, and that `docs/SYNTAX.md` fits the table.
 - `UPDATE_GUIDE=1 cargo test guide` writes `docs/SYNTAX.md` and `website/syntax.js` anew.
-- New rows need at least two examples in [`src/site/examples`](src/site/examples), better three. `cargo test` names the rows
-  without them, and loads every example. How the files look stands at the top of [`src/site/mod.rs`](src/site/mod.rs).
+- New rows need at least two examples in [`src/site/examples`](src/site/examples), better three. `cargo test` names the rows without them, and loads every example. How the files look stands at the top of [`src/site/mod.rs`](src/site/mod.rs).
 - `cargo test --manifest-path server-tests/Cargo.toml` plays with the plugin on a real server. It builds all of Gourd.
 
-### The website on GitHub Pages
+</details>
 
-Pages is free for public repositories only. Once this one is public:
+<details>
+<summary><b>Publish the website</b></summary>
 
-1. On GitHub, open Settings, then Pages, and choose "GitHub Actions" as the source.
-2. Open Actions, then Website, and press "Run workflow". After a minute the address stands there.
+After a change, open Actions on GitHub, then Website, and press "Run workflow". Or let it run after each push; see [`pages.yml`](.github/workflows/pages.yml).
 
-Do step 2 again after changes, or let it run after each push; see [`pages.yml`](.github/workflows/pages.yml).
+</details>
 
-MIT license; the fonts of the website are under the [SIL Open Font License](website/fonts). Not made or approved by Mojang or SkriptLang.
+## More for Gourd
+
+| Project | What it does |
+|---|---|
+| [Gourd](https://github.com/SoloHandCoder/gourd) | the Minecraft server itself, with its launcher |
+| [Simple Voice Chat](https://github.com/SoloHandCoder/gourd-simple-voice-chat) | players hear who is near |
+| [ViaVersion](https://github.com/SoloHandCoder/gourd-viaversion) | older versions of Minecraft can join |
+| [Geyser](https://github.com/SoloHandCoder/gourd-geyser) | Bedrock Edition can join, from phones, consoles and Windows |
+
+## License
+
+[MIT](LICENSE). The fonts of the website are under the [SIL Open Font License](website/fonts).
+
+Not made or approved by SkriptLang, Mojang or Microsoft.
